@@ -20,6 +20,12 @@ import { joinRequestAdminEmail, joinRequestReceivedEmail, passwordResetEmail, we
 import { activeUsersWith, firmBrandOf } from "@/lib/notify";
 import { appUrl } from "@/lib/url";
 
+import { LEGAL_VERSION } from "@/content/legal/config";
+import { acceptedTerms, TERMS_REQUIRED_MESSAGE } from "@/lib/legal/consent";
+
+/** The acceptance record stored on a new account: they ticked the box on the form that created it. */
+const termsNow = () => ({ termsVersion: LEGAL_VERSION, termsAcceptedAt: new Date() });
+
 export type FormState = { error?: string; success?: string } | undefined;
 
 const PasswordSchema = z.string().min(10, { error: "Password must be at least 10 characters." }).max(200);
@@ -42,6 +48,7 @@ const SignupSchema = z.object({
 export async function signup(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = SignupSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  if (!acceptedTerms(formData)) return { error: TERMS_REQUIRED_MESSAGE };
   const { firmName, name, email, password, invite: inviteToken } = parsed.data;
   const db = await getDb();
 
@@ -81,7 +88,7 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
         trialEndsAt: plan === "trial" ? new Date(Date.now() + TRIAL_DAYS * 86_400_000) : null,
       })
       .returning({ id: organizations.id });
-    const [user] = await tx.insert(users).values({ organizationId: org.id, email, name, passwordHash, role: "owner", lastLoginAt: new Date() }).returning({ id: users.id });
+    const [user] = await tx.insert(users).values({ organizationId: org.id, email, name, passwordHash, role: "owner", lastLoginAt: new Date(), ...termsNow() }).returning({ id: users.id });
     if (firmInvite) await tx.update(firmInvitations).set({ organizationId: org.id }).where(eq(firmInvitations.id, firmInvite.id));
     return { orgId: org.id, userId: user.id };
   });
@@ -128,6 +135,7 @@ const AcceptSchema = z.object({ token: z.string().min(20), name: z.string().trim
 export async function acceptInvitation(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = AcceptSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  if (!acceptedTerms(formData)) return { error: TERMS_REQUIRED_MESSAGE };
   const db = await getDb();
   const [invite] = await db
     .select()
@@ -150,7 +158,7 @@ export async function acceptInvitation(_: FormState, formData: FormData): Promis
     const platformRole = invite.platformRole && org?.kind === "internal" && isPlatformRole(invite.platformRole) ? invite.platformRole : null;
     const [u] = await tx
       .insert(users)
-      .values({ organizationId: invite.organizationId, email: invite.email, name: parsed.data.name, passwordHash, role: invite.role, customRoleId: invite.customRoleId, platformRole, lastLoginAt: new Date() })
+      .values({ organizationId: invite.organizationId, email: invite.email, name: parsed.data.name, passwordHash, role: invite.role, customRoleId: invite.customRoleId, platformRole, lastLoginAt: new Date(), ...termsNow() })
       .returning({ id: users.id });
     return u.id;
   });
@@ -218,6 +226,7 @@ const JoinSchema = z.object({
 export async function joinFirm(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = JoinSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  if (!acceptedTerms(formData)) return { error: TERMS_REQUIRED_MESSAGE };
   const db = await getDb();
   const [org] = await db.select().from(organizations).where(and(eq(organizations.joinCode, parsed.data.code.toUpperCase()), eq(organizations.joinEnabled, true)));
   if (!org || org.status !== "active") return { error: "This join link isn't active. Ask your firm for a new one." };
@@ -232,7 +241,7 @@ export async function joinFirm(_: FormState, formData: FormData): Promise<FormSt
       return { error: `${org.name} has no free seats at the moment. Ask an admin there to free one up.` };
     }
     const role = (JOIN_ROLES as readonly string[]).includes(org.joinRole) ? (org.joinRole as (typeof JOIN_ROLES)[number]) : "staff";
-    const [u] = await db.insert(users).values({ organizationId: org.id, email: parsed.data.email, name: parsed.data.name, passwordHash, role, lastLoginAt: new Date() }).returning({ id: users.id });
+    const [u] = await db.insert(users).values({ organizationId: org.id, email: parsed.data.email, name: parsed.data.name, passwordHash, role, lastLoginAt: new Date(), ...termsNow() }).returning({ id: users.id });
     await audit({ organizationId: org.id, userId: u.id, name: parsed.data.name }, "team.joined", `${parsed.data.name} <${parsed.data.email}> joined via the join link`);
     await createSession({ userId: u.id, organizationId: org.id });
     redirect("/");

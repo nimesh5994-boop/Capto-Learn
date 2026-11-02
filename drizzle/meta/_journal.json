@@ -176,6 +176,13 @@
       "when": 1793016036100,
       "tag": "0024_cpd_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793593588441,
+      "tag": "0025_terms_acceptance",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/dal";
+import { needsConsent } from "@/lib/legal/consent";
 import { TopNav } from "@/components/TopNav";
 import { NAV_ITEMS, type NavKey } from "@/components/navItems";
 import { categoriesFor } from "@/lib/navGroups";
@@ -13,6 +15,8 @@ import styles from "./shell.module.css";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireUser();
   const { user, org, state, can } = ctx;
+  // Everyone accepts the current Terms and Privacy Notice once; a new version asks again at the next sign-in.
+  if (needsConsent(user.termsVersion)) redirect("/accept-terms");
 
   // Learning, research, the team view, then the practice's own administration and (Capto staff only) the
   // platform. Each item appears only when the person holds the permission behind it.
@@ -80,7 +84,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         ...(c.id === "learn" && canLearn ? [{ href: "/cpd", label: "CPD record" }] : []),
       ],
     }));
-  footerCols.push({ label: "About", links: [{ href: "/editorial", label: "Editorial standards and accuracy" }, { href: "/account", label: "My account" }] });
+  footerCols.push({
+    label: "About",
+    links: [
+      { href: "/editorial", label: "Editorial standards and accuracy" },
+      { href: "/legal/terms", label: "Terms of Use" },
+      { href: "/legal/privacy", label: "Privacy Notice" },
+      { href: "/legal/ai", label: "AI and accuracy" },
+      { href: "/legal/cookies", label: "Cookies" },
+      { href: "/legal/subprocessors", label: "Sub-processors" },
+      { href: "/account", label: "My account" },
+    ],
+  });
 
   const days = trialDaysLeft(org.trialEndsAt);
   const billingLink = can("billing.manage") ? (

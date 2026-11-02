@@ -45,6 +45,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
         {org && org.status === "active" ? (
           <AuthForm
             action={joinFirm}
+            consent
             submitLabel="Create my account"
             hidden={{ code: decodeURIComponent(code) }}
             fields={[

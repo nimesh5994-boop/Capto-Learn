@@ -37,7 +37,11 @@ export function Declaration({ code, statements, candidateName }: { code: string;
       <h2>Declaration</h2>
       <p className="small muted" style={{ margin: 0 }}>
         This assessment checks what you know without help. The test runs in full screen, copy and paste are switched off, and leaving the page is recorded and shared with the firm along
-        with your answers.
+        with your answers. See the{" "}
+        <a href="/legal/candidates" target="_blank" rel="noreferrer">
+          Candidate Assessment Notice
+        </a>{" "}
+        for exactly what is recorded, who sees it and how long it is kept.
       </p>
       <div className={styles.statements}>
         {statements.map((s, i) => (

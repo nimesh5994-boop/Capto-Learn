@@ -57,6 +57,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         {invite ? (
           <AuthForm
             action={acceptInvitation}
+            consent
             submitLabel="Create my account"
             hidden={{ token }}
             fields={[

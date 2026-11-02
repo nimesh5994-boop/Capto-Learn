@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { BadgeCheck, GraduationCap, MessageSquareQuote } from "lucide-react";
 import styles from "@/app/auth.module.css";
 
@@ -35,7 +36,9 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           </ul>
         </div>
         <p className={styles.brandFoot}>
-          Contains public sector information licensed under the Open Government Licence v3.0. <a href="/editorial" style={{ color: "inherit", textDecoration: "underline" }}>Editorial standards</a>
+          Contains public sector information licensed under the Open Government Licence v3.0. <a href="/editorial" style={{ color: "inherit", textDecoration: "underline" }}>Editorial standards</a> ·{" "}
+          <Link href="/legal/terms" style={{ color: "inherit", textDecoration: "underline" }}>Terms</Link> ·{" "}
+          <Link href="/legal/privacy" style={{ color: "inherit", textDecoration: "underline" }}>Privacy</Link>
         </p>
       </aside>
       <main className={styles.formSide}>{children}</main>

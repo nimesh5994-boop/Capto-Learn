@@ -71,6 +71,9 @@ export const users = pgTable("users", {
   trainingRemindersEnabled: boolean("training_reminders_enabled").notNull().default(true),
   /** Content reviewers: the reviewer section of the Monday email. */
   reviewerDigestEnabled: boolean("reviewer_digest_enabled").notNull().default(true),
+  /** The version of the Terms and Privacy Notice this person last accepted (see content/legal/config). Null until they accept. */
+  termsVersion: text("terms_version"),
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

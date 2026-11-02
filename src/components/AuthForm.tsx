@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import type { FormState } from "@/app/actions/auth";
 
 type Field = { name: string; label: string; type?: string; autoComplete?: string; defaultValue?: string; readOnly?: boolean };
 
-export function AuthForm({ action, fields, submitLabel, hidden = {} }: { action: (s: FormState, f: FormData) => Promise<FormState>; fields: Field[]; submitLabel: string; hidden?: Record<string, string> }) {
+export function AuthForm({ action, fields, submitLabel, hidden = {}, consent = false }: { action: (s: FormState, f: FormData) => Promise<FormState>; fields: Field[]; submitLabel: string; hidden?: Record<string, string>; consent?: boolean }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   return (
     <form action={formAction} className="stack">
@@ -28,6 +29,22 @@ export function AuthForm({ action, fields, submitLabel, hidden = {} }: { action:
           <input id={f.name} name={f.name} type={f.type ?? "text"} autoComplete={f.autoComplete} defaultValue={f.defaultValue} readOnly={f.readOnly} required />
         </div>
       ))}
+      {consent && (
+        <label className="row small" style={{ gap: 8, alignItems: "flex-start", fontWeight: 400 }}>
+          <input type="checkbox" name="acceptTerms" required style={{ width: "auto", marginTop: 3 }} />
+          <span>
+            I agree to the{" "}
+            <Link href="/legal/terms" target="_blank">
+              Terms of Use
+            </Link>{" "}
+            and have read the{" "}
+            <Link href="/legal/privacy" target="_blank">
+              Privacy Notice
+            </Link>
+            .
+          </span>
+        </label>
+      )}
       <button className="btn btn-primary" disabled={pending}>
         {pending ? "Please wait…" : submitLabel}
       </button>

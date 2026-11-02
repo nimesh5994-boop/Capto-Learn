@@ -43,6 +43,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
         {inv ? (
           <AuthForm
             action={signup}
+            consent
             submitLabel="Create my firm's account"
             hidden={{ invite }}
             fields={[
@@ -66,6 +67,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
       <Shell title="Capto admin setup" subtitle="For Capto software administrators only. Other emails are refused — firms join by invitation.">
         <AuthForm
           action={signup}
+          consent
           submitLabel="Create admin workspace"
           fields={[
             { name: "firmName", label: "Workspace name", autoComplete: "organization", defaultValue: "Capto" },
