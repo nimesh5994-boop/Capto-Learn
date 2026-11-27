@@ -49,6 +49,12 @@ To **decrease** an account, post to the opposite side. So you reduce an asset wi
       ],
     },
     {
+      kind: "callout",
+      tone: "tip",
+      title: "Sole trader or limited company?",
+      md: `The rules above are the same for every business, but the owner's accounts differ. A **sole trader or partnership** uses **Capital** and **Drawings**. A **limited company** is a separate legal person: money the owners put in is either **share capital** (new shares) or a **director's loan** (a liability the company repays), and money taken out is a **salary, a dividend or a loan to the director**. Always ask which type of client you are posting for.`,
+    },
+    {
       kind: "md",
       md: `### A reliable method for any transaction
 
@@ -61,10 +67,12 @@ Most transactions involve the bank, so it's often easiest to start there: money 
     },
     {
       kind: "table",
-      caption: "Everyday transactions (no VAT)",
+      caption: "Everyday transactions (no VAT). Sole trader or partnership books unless stated: a limited company has no 'Capital' or 'Drawings' account for its owners",
       head: ["Transaction", "Debit", "Credit"],
       rows: [
         ["Owner pays money into the business", "Bank", "Capital"],
+        ["Limited company: director lends money to the company", "Bank", "Director's loan account (a liability)"],
+        ["Limited company: shareholder pays for new shares", "Bank", "Share capital (and share premium if above nominal value)"],
         ["Cash sale banked", "Bank", "Sales"],
         ["Sale on credit (invoice, paid later)", "Trade receivables (debtors)", "Sales"],
         ["Customer pays the invoice", "Bank", "Trade receivables (debtors)"],
@@ -73,6 +81,7 @@ Most transactions involve the bank, so it's often easiest to start there: money 
         ["Pay rent from the bank", "Rent", "Bank"],
         ["Bank loan received", "Bank", "Loan"],
         ["Owner takes money for personal use", "Drawings", "Bank"],
+        ["Limited company: director takes money that is not salary or a dividend", "Director's loan account (overdrawn)", "Bank"],
       ],
     },
     {

@@ -76,7 +76,7 @@ If a business should have registered but didn't, HMRC will register it from the 
 
 ### Exception from registration
 
-If the business goes over the threshold only temporarily, it can ask HMRC for an **exception** if it can show taxable turnover in the **next 12 months** will not exceed the **deregistration threshold (£88,000)**. A business that makes only or mainly zero-rated supplies can also ask to be exempted from registration (it would usually be in a repayment position, so it's rarely worth asking).
+If the business goes over the threshold only temporarily, it can ask HMRC for an **exception** if it can show taxable turnover in the **next 12 months** will not exceed the **deregistration threshold (£88,000)**. A business that makes only or mainly zero-rated supplies can also ask to be exempted from registration. Before a client does, ask what the trade is and what VAT it pays on its costs. An exporter, for example, may zero-rate nearly all its sales but still pay VAT on UK purchases and overheads. Registering lets it reclaim that input VAT, so it will usually be in a repayment position, and staying unregistered would mean losing the VAT it pays on costs. So exemption is rarely the better choice; compare the two before deciding.
 
 ### Voluntary registration
 

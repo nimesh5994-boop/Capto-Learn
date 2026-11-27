@@ -24,7 +24,7 @@ A sole trader's accounts have two main statements:
 - **Income statement** (profit and loss account): income less expenses for the year = **net profit**.
 - **Statement of financial position** (balance sheet): assets less liabilities at the year end = **net assets**, which equals the owner's **capital**.
 
-There's no statutory format for a sole trader, but practices use a consistent layout, and many sole traders also need the figures analysed into the categories on the self-employment pages of the tax return.`,
+There's no statutory format for a sole trader, but it's good practice to follow the **FRS 102 style layout** used for company accounts: fixed assets, current assets, creditors due within one year, net current assets, total assets less current liabilities, creditors due after more than one year, then net assets equal to capital. In that vertical layout assets are shown as positive amounts and liabilities in brackets, so there's no separate debit and credit side. Practices use a consistent layout, and many sole traders also need the figures analysed into the categories on the self-employment pages of the tax return.`,
     },
     {
       kind: "callout",
@@ -46,14 +46,16 @@ There's no statutory format for a sole trader, but practices use a consistent la
     },
     {
       kind: "table",
-      caption: "Standard layout: statement of financial position",
+      caption: "Standard layout: statement of financial position (FRS 102 style)",
       head: ["Section", "Includes"],
       rows: [
-        ["Non-current (fixed) assets", "Cost less accumulated depreciation = NBV"],
+        ["Fixed assets", "Cost less accumulated depreciation = NBV"],
         ["Current assets", "Inventory, trade receivables (net of allowance), prepayments, bank and cash"],
-        ["Current liabilities", "Trade payables, accruals, overdraft, loan repayable within a year"],
-        ["Non-current liabilities", "Loans repayable after more than a year"],
-        ["**Net assets**", "Total assets − total liabilities"],
+        ["Creditors: amounts falling due within one year", "Trade payables, accruals, overdraft, loan repayable within a year"],
+        ["Net current assets", "Current assets − creditors due within one year"],
+        ["Total assets less current liabilities", "Fixed assets + net current assets"],
+        ["Creditors: amounts falling due after more than one year", "Loans repayable after more than a year"],
+        ["**Net assets**", "Total assets less current liabilities − creditors due after more than one year"],
         ["Capital", "Opening capital + capital introduced + net profit − drawings = closing capital (equals net assets)"],
       ],
     },
@@ -88,9 +90,9 @@ Every year-end note affects **two** places, because each is a double entry. Tick
   ],
   scenario: {
     title: "Year-end accounts for Harper's Plant Nursery",
-    narrative: `**Jess Harper** runs **Harper's Plant Nursery** as a sole trader (not VAT registered) and uses the accruals basis. Her trial balance at **31 March 2026**:
+    narrative: `**Jess Harper** runs **Harper's Plant Nursery** as a sole trader (not VAT registered) and uses the accruals basis. Her trial balance at **31 March 2026** is below. Each balance sits in the **Debit** column (assets, expenses and drawings) or the **Credit** column (income, liabilities and capital), and the two columns must total the same:
 
-| Account | Dr £ | Cr £ |
+| Account | Debit £ | Credit £ |
 |---|---:|---:|
 | Sales | | 182,000 |
 | Purchases | 96,500 | |
@@ -146,20 +148,27 @@ Year-end notes:
       },
       {
         kind: "table",
-        caption: "Statement of financial position at 31 March 2026",
+        caption: "Statement of financial position at 31 March 2026 (FRS 102 style layout)",
         head: ["", "£", "£"],
         rows: [
-          ["Equipment: cost £24,000 less depreciation £14,400", "", "9,600"],
+          ["**Fixed assets**", "", ""],
+          ["Equipment: cost £24,000 less accumulated depreciation £14,400", "", "9,600"],
+          ["**Current assets**", "", ""],
           ["Inventory", "16,800", ""],
           ["Trade receivables", "3,850", ""],
           ["Prepayments", "450", ""],
-          ["Bank", "6,420", ""],
-          ["Current assets", "27,520", ""],
+          ["Cash at bank", "6,420", ""],
+          ["", "27,520", ""],
+          ["**Creditors: amounts falling due within one year**", "", ""],
           ["Trade payables", "(7,900)", ""],
           ["Accruals", "(600)", ""],
-          ["Net current assets", "", "19,020"],
-          ["Loan (non-current)", "", "(10,000)"],
+          ["", "(8,500)", ""],
+          ["**Net current assets**", "", "19,020"],
+          ["**Total assets less current liabilities**", "", "28,620"],
+          ["**Creditors: amounts falling due after more than one year**", "", ""],
+          ["Loan (repayable 2030)", "", "(10,000)"],
           ["**Net assets**", "", "**18,620**"],
+          ["**Proprietor's capital**", "", ""],
           ["Capital at 1 April 2025", "", "18,720"],
           ["Add net profit", "", "27,300"],
           ["Less drawings (£26,000 + £1,400)", "", "(27,400)"],

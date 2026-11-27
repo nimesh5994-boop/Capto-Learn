@@ -60,6 +60,39 @@ Measure using tax rates and laws **enacted or substantively enacted** at the rep
 Timing difference: £80,000 − £0 = £80,000. Deferred tax liability at 25%: **£20,000**. This reverses over the next four years as depreciation is charged with no further allowances.`,
     },
     {
+      kind: "callout",
+      tone: "example",
+      title: "Full illustration: how the deferred tax is worked out over the life of the asset",
+      md: `Continue the example: plant costing £100,000 on day 1 of year 1, depreciated at 20% straight line (£20,000 a year), full AIA claimed in year 1, and tax at 25% throughout. Each year the company's profit **before depreciation and tax** is £620,000, so profit before tax after depreciation is **£600,000** every year, and there are no permanent differences.
+
+**Step 1: the timing difference at each year end.** Compare the accounts carrying amount with the tax written-down value (TWDV).
+
+| Year end | Carrying amount | TWDV | Timing difference | Deferred tax liability at 25% | Movement in the year |
+|---|---:|---:|---:|---:|---:|
+| Year 1 | 80,000 | 0 | 80,000 | 20,000 | +20,000 charge |
+| Year 2 | 60,000 | 0 | 60,000 | 15,000 | −5,000 credit |
+| Year 3 | 40,000 | 0 | 40,000 | 10,000 | −5,000 credit |
+| Year 4 | 20,000 | 0 | 20,000 | 5,000 | −5,000 credit |
+| Year 5 | 0 | 0 | 0 | 0 | −5,000 credit |
+
+**Step 2: the tax charge in the profit and loss account.** The current tax comes from the tax computation; the deferred tax is the movement above.
+
+| | Year 1 | Year 2 |
+|---|---:|---:|
+| Profit before tax | 600,000 | 600,000 |
+| Add back depreciation | 20,000 | 20,000 |
+| Less AIA | (100,000) | 0 |
+| **Taxable profit** | **520,000** | **620,000** |
+| Current tax at 25% | 130,000 | 155,000 |
+| Deferred tax (movement) | 20,000 | (5,000) |
+| **Total tax charge** | **150,000** | **150,000** |
+| Total charge as % of profit before tax | 25% | 25% |
+
+**Step 3: check.** With no permanent differences the total tax charge is 25% of the accounting profit in every year (£600,000 × 25% = £150,000). That is the aim of deferred tax: to match the tax to the profit it relates to. The current tax is low in year 1 and high in the later years; deferred tax smooths it. Over the five years the total deferred tax charge (£20,000) is exactly reversed by the credits (4 × £5,000).
+
+**Step 4: the balance sheet.** At the end of year 1 the **provision for deferred tax** of £20,000 is shown in provisions for liabilities (not as a creditor), and it falls by £5,000 a year as the difference reverses.`,
+    },
+    {
       kind: "journal",
       title: "Recognising the deferred tax liability in year 1",
       lines: [

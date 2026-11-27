@@ -22,15 +22,15 @@ Reconciling the two is a powerful check because the figures reach them by **diff
     },
     {
       kind: "table",
-      caption: "What goes through the receivables control account",
-      head: ["Debit (increases)", "Credit (decreases)"],
+      caption: "What goes through the receivables control account (the two columns are separate lists, not pairs; each row on one side has no link to the row beside it)",
+      head: ["Debit side: increases what customers owe", "Credit side: decreases what customers owe"],
       rows: [
-        ["Balance b/d", "Receipts from customers (cash book)"],
-        ["Credit sales including VAT (sales day book)", "Credit notes / sales returns (sales returns day book)"],
-        ["Dishonoured cheques (cash book)", "Discounts allowed"],
-        ["Refunds paid to customers", "Irrecoverable debts written off (journal)"],
+        ["Balance b/d: what customers owed at the start of the period", "Receipts from customers (cash book)"],
+        ["Credit sales including VAT (sales day book)", "Credit notes and sales returns including VAT (sales returns day book)"],
+        ["Dishonoured cheques (cash book): the customer owes the money again", "Discounts allowed (cash book)"],
+        ["Refunds paid to customers (cash book)", "Irrecoverable debts written off (journal)"],
         ["", "Contras with the payables ledger (journal)"],
-        ["", "Balance c/d"],
+        ["", "Balance c/d: the closing balance, the figure that balances the account. It is then brought down on the debit side as the opening balance for the next period"],
       ],
     },
     {

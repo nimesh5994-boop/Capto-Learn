@@ -225,7 +225,7 @@ Profit = £44,000 − £40,000 + £18,000 = **£22,000**`,
     {
       kind: "mcq",
       id: "q-entity",
-      prompt: "Which concept means a sole trader's private holiday paid from the business account is treated as drawings?",
+      prompt: "Which concept applies when a sole trader's private holiday paid from the business account is treated as drawings?",
       options: ["Going concern", "Business entity", "Prudence", "Materiality"],
       answer: 1,
       explain: "The business entity concept treats the business as separate from its owner, so private spending is a withdrawal of capital, not a business cost.",

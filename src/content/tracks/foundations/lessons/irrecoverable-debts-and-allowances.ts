@@ -217,10 +217,10 @@ Total = **£300**`,
     {
       kind: "mcq",
       id: "q-cash-accounting",
-      prompt: "A client on the VAT cash accounting scheme writes off an unpaid £1,200 invoice. How much bad debt relief can it claim?",
+      prompt: "A client on the VAT cash accounting scheme writes off an unpaid £1,200 invoice (£1,000 net plus £200 VAT). How much **VAT** bad debt relief can it claim?",
       options: ["£200", "£240", "£0", "£100"],
       answer: 2,
-      explain: "Under cash accounting, output VAT is only paid when the customer pays. The VAT on this invoice was never paid, so there's nothing to reclaim.",
+      explain: "Under cash accounting, output VAT is only paid when the customer pays. The VAT on this invoice was never paid, so there's no VAT to reclaim. That doesn't mean there's no relief at all: the £1,000 net the client never received can still be written off as an irrecoverable debt and charged to profit.",
     },
     {
       kind: "mcq",
