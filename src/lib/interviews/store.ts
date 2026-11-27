@@ -3,12 +3,14 @@ import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
-import { interviewTests, organizations, type InterviewTest } from "@/lib/db/schema";
+import { interviewTests, organizations, users, type InterviewTest } from "@/lib/db/schema";
 import { sendBuiltEmail } from "@/lib/email";
-import { interviewReceiptEmail } from "@/lib/emailContent";
+import { interviewHrReportEmail, interviewReceiptEmail } from "@/lib/emailContent";
 import { firmBrandOf } from "@/lib/notify";
-import { getLesson, tracks, trackLessons } from "@/content";
-import { DECLARATION, hashSecret, markInterview, pickInterviewQuestions, type IntegrityEvent, type PoolTrack } from "./rules";
+import { appUrl } from "@/lib/url";
+import { getLesson, getTrack, tracks, trackLessons } from "@/content";
+import { CATEGORIES, DECLARATION, hashSecret, isCategory, judgeIntegrity, markInterview, nextAction, pickInterviewQuestions, progression, PROGRESSION_LABEL, type IntegrityEvent, type PoolTrack } from "./rules";
+import { dateTime } from "@/lib/format";
 
 /* Interview tests: storage and the candidate's session. The candidate has no account — the link (or code)
  * identifies the test, and a cookie set on start ties it to that one device. */
@@ -132,7 +134,53 @@ export async function finish(row: InterviewTest, events: IntegrityEvent[]): Prom
     .returning();
   // Only the call that actually closed the test sends the receipt, so it goes once (no score — that's the firm's).
   if (done?.candidateEmail) await sendReceipt(done);
+  if (done) await sendHrReport(done);
   return done ?? row;
+}
+
+/** Emails the HR report to the named recipient, or to whoever set the test up. Failures are logged, never thrown at the candidate. */
+async function sendHrReport(t: InterviewTest) {
+  try {
+    const db = await getDb();
+    const [org] = await db.select({ name: organizations.name, brandColor: organizations.brandColor }).from(organizations).where(eq(organizations.id, t.organizationId));
+    let to = t.reportEmail;
+    if (!to && t.createdById) {
+      const [creator] = await db.select({ email: users.email }).from(users).where(eq(users.id, t.createdById));
+      to = creator?.email ?? null;
+    }
+    if (!org || !to) return;
+    const marked = markInterview(t.questions, t.answers, (q) => quizOf(q.lessonId, q.questionId)?.answer);
+    const integrity = judgeIntegrity(t.events);
+    const outcome = t.passMark !== null ? progression(marked.score, t.passMark) : null;
+    const tookMin = t.startedAt && t.completedAt ? Math.max(1, Math.round((t.completedAt.getTime() - t.startedAt.getTime()) / 60000)) : null;
+    await sendBuiltEmail({
+      to,
+      email: interviewHrReportEmail({
+        firm: firmBrandOf(org),
+        candidateName: t.declaration?.name ?? t.candidateName,
+        role: t.role,
+        category: t.category && isCategory(t.category) ? CATEGORIES[t.category].label : null,
+        started: t.startedAt ? dateTime(t.startedAt) : "",
+        finished: t.completedAt ? dateTime(t.completedAt) : "",
+        minutesTaken: tookMin,
+        minutesAllowed: t.minutes,
+        score: marked.score,
+        right: marked.right,
+        total: marked.total,
+        passMark: t.passMark,
+        outcome: outcome ? PROGRESSION_LABEL[outcome] : null,
+        topics: Object.entries(marked.bySubject).map(([slug, s]) => ({ label: getTrack(slug)?.title ?? slug, ...s })),
+        integrity: integrity.flag === "clear" ? "No concerns" : integrity.flag === "review" ? "Worth asking about" : "Concern: consider a supervised re-test",
+        integrityReasons: integrity.reasons,
+        nextAction: outcome ? nextAction(outcome, integrity.flag) : "Review the result and decide the next step.",
+        link: `${appUrl()}/team/interviews/${t.id}`,
+      }),
+      fromName: org.name,
+      log: { kind: "interview", organizationId: t.organizationId, relatedId: t.id },
+    });
+  } catch (err) {
+    console.error("[interview hr report]", err instanceof Error ? err.message : err);
+  }
 }
 
 async function sendReceipt(t: InterviewTest) {

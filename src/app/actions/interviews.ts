@@ -9,7 +9,7 @@ import { AccessError, authorize } from "@/lib/auth/dal";
 import { actorOf, audit } from "@/lib/audit";
 import { interviewLimit } from "@/lib/plans";
 import { tracks } from "@/content";
-import { DECLARATION, hashSecret, newCredentials, type IntegrityEvent } from "@/lib/interviews/rules";
+import { CATEGORIES, DECLARATION, hashSecret, newCredentials, type IntegrityEvent } from "@/lib/interviews/rules";
 import { answer, findByKey, finish, interviewsThisMonth, logEvents, ownsSession, start } from "@/lib/interviews/store";
 import { sendBuiltEmail } from "@/lib/email";
 import { interviewInviteEmail } from "@/lib/emailContent";
@@ -37,6 +37,9 @@ const CreateSchema = z.object({
   questionCount: z.coerce.number().int().min(5, { error: "At least 5 questions." }).max(60, { error: "At most 60 questions." }),
   minutes: z.coerce.number().int().min(5, { error: "At least 5 minutes." }).max(180, { error: "At most 3 hours." }),
   validDays: z.coerce.number().int().min(1).max(30),
+  category: z.enum(["fresher", "semi", "experienced"]).optional(),
+  passMark: z.coerce.number().int().min(1, { error: "The pass mark must be between 1 and 100." }).max(100, { error: "The pass mark must be between 1 and 100." }).optional(),
+  reportEmail: z.union([z.email({ error: "The report email doesn't look right." }), z.literal("")]).optional(),
 });
 
 export async function createInterview(input: z.input<typeof CreateSchema>): Promise<Result<{ id: string; token: string; code: string; emailed: boolean }>> {
@@ -63,6 +66,10 @@ export async function createInterview(input: z.input<typeof CreateSchema>): Prom
         role: parsed.data.role || null,
         tracks: chosen,
         difficulty: parsed.data.difficulty,
+        category: parsed.data.category ?? null,
+        // A standard category carries its own pass mark unless the firm set one; a custom test has none unless given.
+        passMark: parsed.data.passMark ?? (parsed.data.category ? CATEGORIES[parsed.data.category].passMark : null),
+        reportEmail: parsed.data.reportEmail || null,
         questionCount: parsed.data.questionCount,
         minutes: parsed.data.minutes,
         tokenHash: hashSecret(token),

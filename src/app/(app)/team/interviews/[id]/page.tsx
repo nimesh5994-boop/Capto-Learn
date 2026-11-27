@@ -7,7 +7,7 @@ import { getDb } from "@/lib/db/client";
 import { interviewTests } from "@/lib/db/schema";
 import { getLesson, getTrack } from "@/content";
 import { LEVELS } from "@/content/types";
-import { DIFFICULTIES, judgeIntegrity, markInterview } from "@/lib/interviews/rules";
+import { DIFFICULTIES, judgeIntegrity, markInterview, nextAction, progression, PROGRESSION_LABEL } from "@/lib/interviews/rules";
 import { quizOf, settle } from "@/lib/interviews/store";
 import { renderInline, renderMarkdown } from "@/lib/markdown";
 import { dateTime } from "@/lib/format";
@@ -71,6 +71,13 @@ export default async function InterviewReport({ params }: { params: Promise<{ id
                 <Clock size={12} /> {tookMin} min of {r.minutes} · {dateTime(r.completedAt)}
               </span>
             </div>
+            {r.passMark !== null && (
+              <div className={styles.scoreCard}>
+                <span className="small muted">Pass mark {r.passMark}%</span>
+                <strong>{PROGRESSION_LABEL[progression(marked.score, r.passMark)]}</strong>
+                <span className="small faint">{nextAction(progression(marked.score, r.passMark), integrity.flag)}</span>
+              </div>
+            )}
             <div className={`${styles.flag} ${flag.cls}`}>
               <flag.icon size={22} />
               <div>

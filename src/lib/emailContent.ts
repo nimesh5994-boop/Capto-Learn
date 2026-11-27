@@ -318,6 +318,58 @@ export function interviewReceiptEmail(p: { firm: FirmBrand; candidateName: strin
   };
 }
 
+/** The HR report when a candidate finishes: result against the pass mark, topic analysis, integrity and next action, with a link to the full report. */
+export function interviewHrReportEmail(p: {
+  firm: FirmBrand;
+  candidateName: string;
+  role: string | null;
+  category: string | null;
+  started: string;
+  finished: string;
+  minutesTaken: number | null;
+  minutesAllowed: number;
+  score: number;
+  right: number;
+  total: number;
+  passMark: number | null;
+  outcome: string | null;
+  topics: { label: string; right: number; total: number }[];
+  integrity: string;
+  integrityReasons: string[];
+  nextAction: string;
+  link: string;
+}): BuiltEmail {
+  const details: [string, string][] = [
+    ["Candidate", p.candidateName],
+    ...(p.role ? ([["Role", p.role]] as [string, string][]) : []),
+    ...(p.category ? ([["Category", p.category]] as [string, string][]) : []),
+    ["Started", p.started],
+    ["Submitted", `${p.finished}${p.minutesTaken ? ` (${p.minutesTaken} of ${p.minutesAllowed} minutes)` : ""}`],
+    ["Score", `${p.score}% (${p.right} of ${p.total} right)`],
+    ...(p.passMark !== null ? ([["Pass mark", `${p.passMark}%`]] as [string, string][]) : []),
+    ...(p.outcome ? ([["Result", p.outcome]] as [string, string][]) : []),
+    ["Integrity", p.integrity],
+  ];
+  const topics = p.topics.map((t) => `${t.label}: ${t.right} of ${t.total} (${t.total ? Math.round((t.right / t.total) * 100) : 0}%)`).join("\n");
+  return {
+    subject: `Assessment result: ${p.candidateName}${p.outcome ? ` (${p.outcome})` : ""}`,
+    brand: firmBrand(p.firm),
+    content: {
+      heading: `${p.candidateName} has completed the assessment`,
+      preheader: `${p.score}%${p.outcome ? `: ${p.outcome}` : ""}`,
+      details,
+      paragraphs: [
+        `Next action: ${p.nextAction}`,
+        ...(p.integrityReasons.length ? [`Integrity log: ${p.integrityReasons.join("; ")}. These are prompts to ask the candidate about, not proof of misconduct.`] : []),
+        `Topic-wise scores:\n${topics}`,
+        "The scoring supports a decision and does not replace one. Open the full report for the question-by-question breakdown and the answer key (available only to people who can manage interview tests).",
+      ],
+      button: { label: "Open the full report", url: p.link },
+      reason: `You're receiving this because you set up, or were named as the report recipient for, an assessment for ${p.candidateName}.`,
+    },
+  };
+}
+
 /* ───────────── Research register ───────────── */
 
 export function registerChangesEmail(p: { firm: FirmBrand; name: string; reviewerName: string; question: string; note: string; link: string }): BuiltEmail {

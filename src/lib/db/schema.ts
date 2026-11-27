@@ -442,6 +442,12 @@ export const interviewTests = pgTable(
     role: text("role"),
     tracks: jsonb("tracks").$type<string[]>().notNull(),
     difficulty: text("difficulty").$type<"trainee" | "experienced" | "senior">().notNull().default("experienced"),
+    /** The standard set-up chosen (fresher, semi, experienced), or null for a custom test. */
+    category: text("category"),
+    /** Minimum score (percent) to meet the standard; null on custom tests with no pass mark. */
+    passMark: integer("pass_mark"),
+    /** Where the HR report email goes; null means the person who set the test up. */
+    reportEmail: text("report_email"),
     questionCount: integer("question_count").notNull(),
     minutes: integer("minutes").notNull(),
     tokenHash: text("token_hash").notNull(),

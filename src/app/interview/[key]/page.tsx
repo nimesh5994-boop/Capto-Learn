@@ -3,7 +3,7 @@ import { CheckCircle2, Clock, ListChecks, LockKeyhole, ShieldAlert } from "lucid
 import { getDb } from "@/lib/db/client";
 import { organizations } from "@/lib/db/schema";
 import { getTrack } from "@/content";
-import { DECLARATION, DIFFICULTIES } from "@/lib/interviews/rules";
+import { CANDIDATE_MESSAGE, DECLARATION, DIFFICULTIES, judgeIntegrity, progression } from "@/lib/interviews/rules";
 import { candidateView, findByKey, nextQuestion } from "@/lib/interviews/store";
 import { renderInline, renderMarkdown } from "@/lib/markdown";
 import { Declaration } from "./Declaration";
@@ -53,14 +53,25 @@ export default async function InterviewPage({ params }: { params: Promise<{ key:
     );
   }
 
-  if (view === "done")
+  if (view === "done") {
+    // With a pass mark set, the candidate sees where they stand (never the score or the answers); otherwise the plain thank-you.
+    const base = row.passMark !== null && row.score !== null ? progression(row.score, row.passMark) : null;
+    // An integrity concern means a person looks at the result before anything is promised, even on a pass.
+    const outcome = base === "pass" && judgeIntegrity(row.events).flag === "concern" ? "borderline" : base;
+    const msg = outcome ? CANDIDATE_MESSAGE[outcome] : null;
     return frame(
       <div className={`card ${styles.panel} ${styles.center}`}>
         <CheckCircle2 size={34} className={styles.iconOk} />
-        <h1>Thank you, {row.declaration?.name.split(" ")[0] ?? row.candidateName.split(" ")[0]}</h1>
-        <p className="muted">Your answers have been submitted to {org?.name ?? "the firm"}. They&apos;ll be in touch about the next steps. You can close this window now.</p>
+        <h1>{msg ? msg.title : `Thank you, ${row.declaration?.name.split(" ")[0] ?? row.candidateName.split(" ")[0]}`}</h1>
+        <p className="muted">
+          {msg ? msg.text : `Your answers have been submitted to ${org?.name ?? "the firm"}. They'll be in touch about the next steps.`} You can close this window now.
+        </p>
+        <p className="small faint" style={{ margin: 0 }}>
+          {row.declaration?.name ?? row.candidateName} · completed {row.completedAt ? row.completedAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" }) : ""} · reference {row.id.slice(0, 8).toUpperCase()}
+        </p>
       </div>
     );
+  }
 
   const subjects = row.tracks.map((t) => getTrack(t)?.title ?? t);
 

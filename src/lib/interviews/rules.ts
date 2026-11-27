@@ -157,3 +157,52 @@ export function newCredentials(): { token: string; code: string } {
 }
 
 export const hashSecret = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/* ───────────── Candidate categories, pass marks and progression ───────────── */
+
+export type CategoryKey = "fresher" | "semi" | "experienced";
+
+const CORE = ["foundations", "bookkeeping", "accounts-production", "vat"];
+const MID = [...CORE, "payroll", "pensions", "capital-taxes", "corporation-tax", "directors", "cis"];
+const ALL = [...MID, "personal-tax", "rd", "ir35", "cosec", "practice"];
+
+/**
+ * Standard test set-ups by experience. The pass mark is the minimum score on the multiple-choice test; the weight is the
+ * share of the overall score once the practical test (journals or trial balance) is added, which isn't built yet.
+ */
+export const CATEGORIES: Record<CategoryKey, { label: string; blurb: string; tracks: string[]; difficulty: Difficulty; questionCount: number; minutes: number; passMark: number; weightMcq: number }> = {
+  fresher: { label: "Fresher", blurb: "Accounting fundamentals, bookkeeping, accounts production and VAT. 20 minutes, 70% to pass.", tracks: CORE, difficulty: "trainee", questionCount: 20, minutes: 20, passMark: 70, weightMcq: 0.5 },
+  semi: { label: "Semi-experienced (2 to 4 years)", blurb: "Adds payroll, pensions, capital taxes, corporation tax, directors and CIS. 30 minutes, 70% to pass.", tracks: MID, difficulty: "experienced", questionCount: 30, minutes: 30, passMark: 70, weightMcq: 0.5 },
+  experienced: { label: "Experienced (5+ years)", blurb: "All subjects including personal tax, R&D, IR35, company secretarial and practice. 30 minutes, 80% to pass.", tracks: ALL, difficulty: "senior", questionCount: 40, minutes: 30, passMark: 80, weightMcq: 0.4 },
+};
+
+export const isCategory = (v: unknown): v is CategoryKey => typeof v === "string" && v in CATEGORIES;
+
+/** How far below the pass mark still counts as borderline (percentage points). */
+export const BORDERLINE_POINTS = 5;
+
+export type Progression = "pass" | "borderline" | "below";
+
+/** Pass at or above the mark; borderline up to 5 points under it (a person decides); below standard otherwise. */
+export function progression(score: number, passMark: number): Progression {
+  if (score >= passMark) return "pass";
+  if (score >= passMark - BORDERLINE_POINTS) return "borderline";
+  return "below";
+}
+
+export const PROGRESSION_LABEL: Record<Progression, string> = { pass: "Meets the standard", borderline: "Borderline: interviewer review", below: "Below the standard" };
+
+/** What the firm should do next. An integrity concern always needs a person to look, even on a pass. */
+export function nextAction(p: Progression, flag: IntegrityFlag): string {
+  if (flag === "concern") return "Interviewer review: the integrity log needs checking before any decision, and a supervised re-test may be fair.";
+  if (p === "pass") return "Schedule the technical interview.";
+  if (p === "borderline") return "An authorised interviewer decides whether to proceed.";
+  return "No automatic progression. Any exception needs an authorised review.";
+}
+
+/** The message a candidate sees: never the score, never the answers. */
+export const CANDIDATE_MESSAGE: Record<Progression, { title: string; text: string }> = {
+  pass: { title: "Assessment completed successfully", text: "You have met the required assessment criteria. The firm will contact you about the next stage." },
+  borderline: { title: "Assessment under review", text: "Your assessment has been referred for further review. The firm will let you know the outcome." },
+  below: { title: "Assessment completed", text: "Thank you for completing the assessment. Your result does not currently meet the standard for automatic progression to the next stage." },
+};

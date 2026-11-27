@@ -6,6 +6,8 @@ import { createInterview } from "@/app/actions/interviews";
 import styles from "./interviews.module.css";
 
 type Area = { key: string; label: string; tracks: string[] };
+type Difficulty = "trainee" | "experienced" | "senior";
+type Preset = { key: "fresher" | "semi" | "experienced"; label: string; blurb: string; tracks: string[]; difficulty: Difficulty; questionCount: number; minutes: number; passMark: number };
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
@@ -26,7 +28,10 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 }
 
 /** Set up an interview test in a few clicks, then copy the link, code and a ready-made message for the candidate. */
-export function NewInterview({ areas, courses, firmName }: { areas: Area[]; courses: { slug: string; title: string }[]; firmName: string }) {
+export function NewInterview({ areas, courses, firmName, presets, defaultReportEmail }: { areas: Area[]; courses: { slug: string; title: string }[]; firmName: string; presets: Preset[]; defaultReportEmail: string }) {
+  const [category, setCategory] = useState<Preset["key"] | null>(null);
+  const [passMark, setPassMark] = useState<number | "">("");
+  const [reportEmail, setReportEmail] = useState(defaultReportEmail);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
@@ -39,11 +44,20 @@ export function NewInterview({ areas, courses, firmName }: { areas: Area[]; cour
   const [created, setCreated] = useState<{ link: string; code: string; who: string; emailedTo: string | null } | null>(null);
   const [pending, start] = useTransition();
 
+  const choose = (p: Preset | null) => {
+    setCategory(p?.key ?? null);
+    if (!p) return setPassMark("");
+    setPicked(p.tracks);
+    setDifficulty(p.difficulty);
+    setCount(p.questionCount);
+    setMinutes(p.minutes);
+    setPassMark(p.passMark);
+  };
   const toggle = (slug: string) => setPicked((p) => (p.includes(slug) ? p.filter((s) => s !== slug) : [...p, slug]));
   const submit = () =>
     start(async () => {
       setError(null);
-      const r = await createInterview({ candidateName: name, candidateEmail: email, role, tracks: picked, difficulty, questionCount: count, minutes, validDays: days });
+      const r = await createInterview({ candidateName: name, candidateEmail: email, role, tracks: picked, difficulty, questionCount: count, minutes, validDays: days, category: category ?? undefined, passMark: passMark === "" ? undefined : passMark, reportEmail: reportEmail.trim() });
       if (!r.ok) return setError(r.error);
       setCreated({ link: `${window.location.origin}/interview/${r.data.token}`, code: r.data.code, who: name, emailedTo: r.data.emailed ? email : null });
       setName("");
@@ -114,6 +128,23 @@ export function NewInterview({ areas, courses, firmName }: { areas: Area[]; cour
       </label>
 
       <div>
+        <div className={styles.fieldLabel}>Candidate category</div>
+        <div className={styles.areaRow}>
+          {presets.map((p) => (
+            <button key={p.key} type="button" className={`${styles.chip} ${category === p.key ? styles.chipOn : ""}`} onClick={() => choose(p)}>
+              {p.label}
+            </button>
+          ))}
+          <button type="button" className={`${styles.chip} ${category === null ? styles.chipOn : ""}`} onClick={() => choose(null)}>
+            Custom
+          </button>
+        </div>
+        <p className="small muted" style={{ margin: "6px 0 0" }}>
+          {category ? presets.find((p) => p.key === category)?.blurb : "Choose the subjects, level and time yourself. Without a pass mark the result shows a score only."}
+        </p>
+      </div>
+
+      <div>
         <div className={styles.fieldLabel}>What to test</div>
         <div className={styles.areaRow}>
           {areas.map((a) => {
@@ -159,7 +190,17 @@ export function NewInterview({ areas, courses, firmName }: { areas: Area[]; cour
           Link valid for (days)
           <input type="number" min={1} max={30} value={days} onChange={(e) => setDays(Number(e.target.value))} />
         </label>
+        <label>
+          Pass mark (%)
+          <input type="number" min={1} max={100} value={passMark} placeholder="None" onChange={(e) => setPassMark(e.target.value === "" ? "" : Number(e.target.value))} />
+        </label>
       </div>
+      <label>
+        <span>
+          Send the HR report to <span className="faint">(emailed when the candidate finishes)</span>
+        </span>
+        <input type="email" value={reportEmail} onChange={(e) => setReportEmail(e.target.value)} maxLength={200} />
+      </label>
 
       {error && <div className="alert alert-error">{error}</div>}
       <div>

@@ -7,7 +7,7 @@ import { getDb } from "@/lib/db/client";
 import { interviewTests } from "@/lib/db/schema";
 import { tracks } from "@/content";
 import { AREAS } from "@/lib/learning/placement";
-import { judgeIntegrity } from "@/lib/interviews/rules";
+import { CATEGORIES, judgeIntegrity, progression, type CategoryKey } from "@/lib/interviews/rules";
 import { interviewsThisMonth, settle } from "@/lib/interviews/store";
 import { interviewLimit } from "@/lib/plans";
 import { date, dateTime } from "@/lib/format";
@@ -52,7 +52,7 @@ export default async function InterviewsPage() {
             Interview tests aren&apos;t included in your plan. <Link href="/admin/billing">See Plan &amp; billing</Link>.
           </p>
         ) : (
-          <NewInterview areas={areas} courses={tracks().map((t) => ({ slug: t.slug, title: t.title }))} firmName={ctx.org.name} />
+          <NewInterview presets={Object.entries(CATEGORIES).map(([key, c]) => ({ key: key as CategoryKey, label: c.label, blurb: c.blurb, tracks: c.tracks, difficulty: c.difficulty, questionCount: c.questionCount, minutes: c.minutes, passMark: c.passMark }))} defaultReportEmail={ctx.user.email} areas={areas} courses={tracks().map((t) => ({ slug: t.slug, title: t.title }))} firmName={ctx.org.name} />
         )}
       </section>
 
@@ -102,7 +102,12 @@ export default async function InterviewsPage() {
                         {r.completedAt ? dateTime(r.completedAt) : r.status === "ready" && !expired ? `until ${date(r.expiresAt)}` : ""}
                       </div>
                     </td>
-                    <td className="right num">{r.score === null ? "—" : <strong>{r.score}%</strong>}</td>
+                    <td className="right num">
+                      {r.score === null ? "—" : <strong>{r.score}%</strong>}
+                      {r.score !== null && r.passMark !== null && (
+                        <div className="small faint">{{ pass: "Pass", borderline: "Borderline", below: "Below" }[progression(r.score, r.passMark)]} · needs {r.passMark}%</div>
+                      )}
+                    </td>
                     <td>{integrity ? <span className={`pill ${FLAG[integrity.flag].cls}`}>{FLAG[integrity.flag].label}</span> : <span className="faint">—</span>}</td>
                     <td className="small num">{r.status === "ready" && !expired ? r.code : <span className="faint">—</span>}</td>
                     <td className="right">{r.status === "ready" && !expired ? <RowActions id={r.id} /> : <Link href={`/team/interviews/${r.id}`} className="btn btn-sm">{r.status === "completed" ? "Report" : "View"}</Link>}</td>
