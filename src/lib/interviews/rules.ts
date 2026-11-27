@@ -3,6 +3,7 @@
  * integrity log is judged. No I/O; unit-tested.
  */
 import { createHash, randomBytes } from "node:crypto";
+import type { PracticalKind } from "./practical";
 
 export type Level = "foundation" | "practitioner" | "advanced";
 export type Difficulty = "trainee" | "experienced" | "senior";
@@ -170,10 +171,10 @@ const ALL = [...MID, "personal-tax", "rd", "ir35", "cosec", "practice"];
  * Standard test set-ups by experience. The pass mark is the minimum score on the multiple-choice test; the weight is the
  * share of the overall score once the practical test (journals or trial balance) is added, which isn't built yet.
  */
-export const CATEGORIES: Record<CategoryKey, { label: string; blurb: string; tracks: string[]; difficulty: Difficulty; questionCount: number; minutes: number; passMark: number; weightMcq: number }> = {
-  fresher: { label: "Fresher", blurb: "Accounting fundamentals, bookkeeping, accounts production and VAT. 20 minutes, 70% to pass.", tracks: CORE, difficulty: "trainee", questionCount: 20, minutes: 20, passMark: 70, weightMcq: 0.5 },
-  semi: { label: "Semi-experienced (2 to 4 years)", blurb: "Adds payroll, pensions, capital taxes, corporation tax, directors and CIS. 30 minutes, 70% to pass.", tracks: MID, difficulty: "experienced", questionCount: 30, minutes: 30, passMark: 70, weightMcq: 0.5 },
-  experienced: { label: "Experienced (5+ years)", blurb: "All subjects including personal tax, R&D, IR35, company secretarial and practice. 30 minutes, 80% to pass.", tracks: ALL, difficulty: "senior", questionCount: 40, minutes: 30, passMark: 80, weightMcq: 0.4 },
+export const CATEGORIES: Record<CategoryKey, { label: string; blurb: string; tracks: string[]; difficulty: Difficulty; questionCount: number; minutes: number; passMark: number; weightMcq: number; practical: PracticalKind }> = {
+  fresher: { label: "Fresher", blurb: "Accounting fundamentals, bookkeeping, accounts production and VAT. 20 minutes, 70% to pass.", tracks: CORE, difficulty: "trainee", questionCount: 20, minutes: 20, passMark: 70, weightMcq: 0.5, practical: "journals" },
+  semi: { label: "Semi-experienced (2 to 4 years)", blurb: "Adds payroll, pensions, capital taxes, corporation tax, directors and CIS. 30 minutes, 70% to pass.", tracks: MID, difficulty: "experienced", questionCount: 30, minutes: 30, passMark: 70, weightMcq: 0.5, practical: "tb" },
+  experienced: { label: "Experienced (5+ years)", blurb: "All subjects including personal tax, R&D, IR35, company secretarial and practice. 30 minutes, 80% to pass.", tracks: ALL, difficulty: "senior", questionCount: 40, minutes: 30, passMark: 80, weightMcq: 0.4, practical: "tb-complex" },
 };
 
 export const isCategory = (v: unknown): v is CategoryKey => typeof v === "string" && v in CATEGORIES;

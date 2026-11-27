@@ -7,8 +7,9 @@ import { getDb } from "@/lib/db/client";
 import { interviewTests } from "@/lib/db/schema";
 import { getLesson, getTrack } from "@/content";
 import { LEVELS } from "@/content/types";
-import { DIFFICULTIES, judgeIntegrity, markInterview, nextAction, progression, PROGRESSION_LABEL } from "@/lib/interviews/rules";
-import { quizOf, settle } from "@/lib/interviews/store";
+import { DIFFICULTIES, judgeIntegrity, markInterview, nextAction, PROGRESSION_LABEL } from "@/lib/interviews/rules";
+import { outcomeOf } from "@/lib/interviews/outcome";
+import { practicalResultOf, quizOf, settle } from "@/lib/interviews/store";
 import { renderInline, renderMarkdown } from "@/lib/markdown";
 import { dateTime } from "@/lib/format";
 import { ProgressBar } from "@/components/learn/bits";
@@ -25,6 +26,9 @@ const EVENT_LABEL: Record<string, string> = {
   copy: "Tried to copy",
   "time-up": "Time ran out",
   finished: "Submitted",
+  "mcq-finished": "Finished the multiple-choice test",
+  "practical-started": "Started the practical test",
+  "practical-forfeited": "Did not start the practical within the break (forfeited)",
 };
 
 export default async function InterviewReport({ params }: { params: Promise<{ id: string }> }) {
@@ -37,6 +41,8 @@ export default async function InterviewReport({ params }: { params: Promise<{ id
   const r = await settle(found);
   const marked = markInterview(r.questions, r.answers, (q) => quizOf(q.lessonId, q.questionId)?.answer);
   const integrity = judgeIntegrity(r.events);
+  const outcome = outcomeOf(r);
+  const practical = practicalResultOf(r);
   const tookMin = r.startedAt && r.completedAt ? Math.max(1, Math.round((r.completedAt.getTime() - r.startedAt.getTime()) / 60000)) : null;
   const flag = { clear: { icon: ShieldCheck, label: "No integrity concerns", cls: styles.flagClear }, review: { icon: ShieldAlert, label: "Worth asking about", cls: styles.flagReview }, concern: { icon: ShieldAlert, label: "Integrity concern — consider a supervised re-test", cls: styles.flagConcern } }[integrity.flag];
 
@@ -71,11 +77,22 @@ export default async function InterviewReport({ params }: { params: Promise<{ id
                 <Clock size={12} /> {tookMin} min of {r.minutes} · {dateTime(r.completedAt)}
               </span>
             </div>
-            {r.passMark !== null && (
+            {practical && (
               <div className={styles.scoreCard}>
-                <span className="small muted">Pass mark {r.passMark}%</span>
-                <strong>{PROGRESSION_LABEL[progression(marked.score, r.passMark)]}</strong>
-                <span className="small faint">{nextAction(progression(marked.score, r.passMark), integrity.flag)}</span>
+                <span className={styles.scoreBig}>{practical.result.percent}%</span>
+                <span className="small muted">
+                  Practical: {practical.result.marks} of {practical.result.max} marks
+                </span>
+                {outcome && outcome.practicalPassMark !== null && <span className="small faint">Pass mark {outcome.practicalPassMark}%</span>}
+              </div>
+            )}
+            {outcome && (
+              <div className={styles.scoreCard}>
+                <span className="small muted">
+                  Multiple choice pass mark {outcome.mcqPassMark}%{outcome.combined !== null ? ` · combined ${outcome.combined}% (comparison only)` : ""}
+                </span>
+                <strong>{PROGRESSION_LABEL[outcome.progression]}</strong>
+                <span className="small faint">{nextAction(outcome.progression, integrity.flag)}</span>
               </div>
             )}
             <div className={`${styles.flag} ${flag.cls}`}>
@@ -96,6 +113,42 @@ export default async function InterviewReport({ params }: { params: Promise<{ id
               </div>
             </div>
           </div>
+
+          {practical && (
+            <section className="card card-pad stack" style={{ gap: 10, marginBottom: 16 }}>
+              <h2 style={{ margin: 0 }}>Practical test: {practical.taskTitle}</h2>
+              <p className="small muted" style={{ margin: 0 }}>
+                Marked line by line. &ldquo;Follow-through&rdquo; means the figure was wrong only because of an earlier mistake of the candidate&apos;s, so it still earned the marks. The model answers
+                are shown for authorised staff only; they are drafts and should be approved by a qualified accountant.
+              </p>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Candidate</th>
+                    <th>Model answer</th>
+                    <th className="right">Marks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...practical.result.journals, ...practical.result.figures].map((it) => (
+                    <tr key={it.id}>
+                      <td className="small">
+                        {it.label}
+                        {it.how === "follow-through" && <span className="pill pill-viewed" style={{ marginLeft: 6 }}>follow-through</span>}
+                        {it.how === "blank" && <span className="pill" style={{ marginLeft: 6 }}>not answered</span>}
+                      </td>
+                      <td className="small">{it.given ?? <span className="faint">—</span>}</td>
+                      <td className="small faint">{it.expected}</td>
+                      <td className="right num">
+                        {it.marks} / {it.max}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
 
           <div className="grid-2" style={{ alignItems: "start", marginBottom: 16 }}>
             <section className="card card-pad stack" style={{ gap: 10 }}>

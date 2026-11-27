@@ -3,8 +3,13 @@ import { CheckCircle2, Clock, ListChecks, LockKeyhole, ShieldAlert } from "lucid
 import { getDb } from "@/lib/db/client";
 import { organizations } from "@/lib/db/schema";
 import { getTrack } from "@/content";
-import { CANDIDATE_MESSAGE, DECLARATION, DIFFICULTIES, judgeIntegrity, progression } from "@/lib/interviews/rules";
-import { candidateView, findByKey, nextQuestion } from "@/lib/interviews/store";
+import { CANDIDATE_MESSAGE, DECLARATION, DIFFICULTIES, judgeIntegrity } from "@/lib/interviews/rules";
+import { outcomeOf } from "@/lib/interviews/outcome";
+import { emptyAnswers, pickTask, PRACTICAL_KINDS, type PracticalKind } from "@/lib/interviews/practical";
+import { PRACTICAL_TASKS, taskById } from "@/lib/interviews/practicalTasks";
+import { BREAK_MS, candidateView, findByKey, nextQuestion } from "@/lib/interviews/store";
+import { PracticalIntro } from "./PracticalIntro";
+import { PracticalRunner } from "./PracticalRunner";
 import { renderInline, renderMarkdown } from "@/lib/markdown";
 import { Declaration } from "./Declaration";
 import { InterviewRunner } from "./InterviewRunner";
@@ -55,7 +60,7 @@ export default async function InterviewPage({ params }: { params: Promise<{ key:
 
   if (view === "done") {
     // With a pass mark set, the candidate sees where they stand (never the score or the answers); otherwise the plain thank-you.
-    const base = row.passMark !== null && row.score !== null ? progression(row.score, row.passMark) : null;
+    const base = outcomeOf(row)?.progression ?? null;
     // An integrity concern means a person looks at the result before anything is promised, even on a pass.
     const outcome = base === "pass" && judgeIntegrity(row.events).flag === "concern" ? "borderline" : base;
     const msg = outcome ? CANDIDATE_MESSAGE[outcome] : null;
@@ -95,6 +100,11 @@ export default async function InterviewPage({ params }: { params: Promise<{ key:
             <LockKeyhole size={16} /> One attempt, on this device
           </span>
         </div>
+        {row.practicalKind && (
+          <p className="small muted" style={{ margin: 0 }}>
+            Then a second, practical part ({PRACTICAL_KINDS[row.practicalKind as PracticalKind]?.label.toLowerCase()}, {row.practicalMinutes} minutes) follows straight after a short break.
+          </p>
+        )}
         <p className="small muted" style={{ margin: 0 }}>
           Subjects: {subjects.join(", ")} · Level: {DIFFICULTIES[row.difficulty].label}
         </p>
@@ -102,7 +112,43 @@ export default async function InterviewPage({ params }: { params: Promise<{ key:
       </div>
     );
 
-  // view === "test"
+  // view === "test": the multiple-choice test, the break before the practical, or the practical itself.
+  const watermark = `${row.declaration?.name ?? row.candidateName} · ${org?.name ?? ""}`;
+  if (row.phase === "between" && row.practicalKind && row.mcqCompletedAt) {
+    const preview = pickTask(PRACTICAL_TASKS, row.practicalKind as PracticalKind, row.id);
+    return frame(
+      <PracticalIntro
+        testKey={key}
+        label={PRACTICAL_KINDS[row.practicalKind as PracticalKind]?.label ?? "Practical"}
+        minutes={row.practicalMinutes ?? 30}
+        breakEndsAt={new Date(row.mcqCompletedAt.getTime() + BREAK_MS).toISOString()}
+        journals={(preview?.journals.length ?? 0) > 0}
+        figures={(preview?.figures.length ?? 0) > 0}
+      />
+    );
+  }
+  if (row.phase === "practical" && row.practicalTaskId && row.practicalDeadlineAt) {
+    const task = taskById(row.practicalTaskId);
+    if (task) {
+      const saved = row.practicalAnswers ?? emptyAnswers();
+      return frame(
+        <PracticalRunner
+          testKey={key}
+          deadline={row.practicalDeadlineAt.toISOString()}
+          watermark={watermark}
+          task={{
+            title: task.title,
+            narrativeHtml: renderMarkdown(task.narrative),
+            accounts: task.accounts,
+            journals: task.journals.map((j) => ({ id: j.id, title: j.title, instructionHtml: renderMarkdown(j.instruction), marks: j.marks })),
+            figures: task.figures.map((f) => ({ id: f.id, label: f.label, marks: f.marks })),
+          }}
+          initial={{ journals: Object.fromEntries(Object.entries(saved.journals).map(([id, v]) => [id, v.lines])), figures: saved.figures }}
+        />,
+        true
+      );
+    }
+  }
   const q = nextQuestion(row);
   return frame(
     <InterviewRunner

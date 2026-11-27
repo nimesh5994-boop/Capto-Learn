@@ -448,6 +448,18 @@ export const interviewTests = pgTable(
     passMark: integer("pass_mark"),
     /** Where the HR report email goes; null means the person who set the test up. */
     reportEmail: text("report_email"),
+    /** Which stage the candidate is at: the multiple-choice test, the short break, the practical test, or finished. */
+    phase: text("phase").$type<"mcq" | "between" | "practical" | "done">().notNull().default("mcq"),
+    /** The practical test set for this category (journals, tb, tb-complex), or null when there is none. */
+    practicalKind: text("practical_kind"),
+    practicalMinutes: integer("practical_minutes"),
+    /** The task chosen when the practical starts. */
+    practicalTaskId: text("practical_task_id"),
+    practicalAnswers: jsonb("practical_answers").$type<{ journals: Record<string, { lines: { account: string; dr: number | null; cr: number | null }[] }>; figures: Record<string, number | null> }>(),
+    mcqCompletedAt: timestamp("mcq_completed_at", { withTimezone: true }),
+    practicalStartedAt: timestamp("practical_started_at", { withTimezone: true }),
+    practicalDeadlineAt: timestamp("practical_deadline_at", { withTimezone: true }),
+    practicalScore: integer("practical_score"),
     questionCount: integer("question_count").notNull(),
     minutes: integer("minutes").notNull(),
     tokenHash: text("token_hash").notNull(),

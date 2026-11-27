@@ -334,6 +334,10 @@ export function interviewHrReportEmail(p: {
   passMark: number | null;
   outcome: string | null;
   topics: { label: string; right: number; total: number }[];
+  /** The practical test, when the category has one. */
+  practical?: { label: string; score: number; passMark: number } | null;
+  /** Weighted score of both tests, for comparison only. */
+  combined?: number | null;
   integrity: string;
   integrityReasons: string[];
   nextAction: string;
@@ -346,7 +350,9 @@ export function interviewHrReportEmail(p: {
     ["Started", p.started],
     ["Submitted", `${p.finished}${p.minutesTaken ? ` (${p.minutesTaken} of ${p.minutesAllowed} minutes)` : ""}`],
     ["Score", `${p.score}% (${p.right} of ${p.total} right)`],
-    ...(p.passMark !== null ? ([["Pass mark", `${p.passMark}%`]] as [string, string][]) : []),
+    ...(p.passMark !== null ? ([["Multiple choice pass mark", `${p.passMark}%`]] as [string, string][]) : []),
+    ...(p.practical ? ([[p.practical.label, `${p.practical.score}% (pass mark ${p.practical.passMark}%)`]] as [string, string][]) : []),
+    ...(p.combined !== null && p.combined !== undefined ? ([["Combined score (comparison only)", `${p.combined}%`]] as [string, string][]) : []),
     ...(p.outcome ? ([["Result", p.outcome]] as [string, string][]) : []),
     ["Integrity", p.integrity],
   ];

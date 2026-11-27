@@ -7,7 +7,9 @@ import { getDb } from "@/lib/db/client";
 import { interviewTests } from "@/lib/db/schema";
 import { tracks } from "@/content";
 import { AREAS } from "@/lib/learning/placement";
-import { CATEGORIES, judgeIntegrity, progression, type CategoryKey } from "@/lib/interviews/rules";
+import { CATEGORIES, judgeIntegrity, type CategoryKey } from "@/lib/interviews/rules";
+import { outcomeOf } from "@/lib/interviews/outcome";
+import { PRACTICAL_KINDS } from "@/lib/interviews/practical";
 import { interviewsThisMonth, settle } from "@/lib/interviews/store";
 import { interviewLimit } from "@/lib/plans";
 import { date, dateTime } from "@/lib/format";
@@ -52,7 +54,7 @@ export default async function InterviewsPage() {
             Interview tests aren&apos;t included in your plan. <Link href="/admin/billing">See Plan &amp; billing</Link>.
           </p>
         ) : (
-          <NewInterview presets={Object.entries(CATEGORIES).map(([key, c]) => ({ key: key as CategoryKey, label: c.label, blurb: c.blurb, tracks: c.tracks, difficulty: c.difficulty, questionCount: c.questionCount, minutes: c.minutes, passMark: c.passMark }))} defaultReportEmail={ctx.user.email} areas={areas} courses={tracks().map((t) => ({ slug: t.slug, title: t.title }))} firmName={ctx.org.name} />
+          <NewInterview practicalLabels={Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, `${PRACTICAL_KINDS[c.practical].label}, ${PRACTICAL_KINDS[c.practical].minutes} min, ${PRACTICAL_KINDS[c.practical].passMark}% to pass`]))} presets={Object.entries(CATEGORIES).map(([key, c]) => ({ key: key as CategoryKey, label: c.label, blurb: c.blurb, tracks: c.tracks, difficulty: c.difficulty, questionCount: c.questionCount, minutes: c.minutes, passMark: c.passMark }))} defaultReportEmail={ctx.user.email} areas={areas} courses={tracks().map((t) => ({ slug: t.slug, title: t.title }))} firmName={ctx.org.name} />
         )}
       </section>
 
@@ -90,7 +92,7 @@ export default async function InterviewsPage() {
                       {r.status === "completed" ? (
                         <span className="pill pill-accepted">Completed</span>
                       ) : r.status === "started" ? (
-                        <span className="pill pill-sent">In progress</span>
+                        <span className="pill pill-sent">{r.phase === "mcq" ? "In progress" : r.phase === "between" ? "Break before practical" : "Practical in progress"}</span>
                       ) : r.status === "revoked" ? (
                         <span className="pill">Withdrawn</span>
                       ) : expired ? (
@@ -104,9 +106,11 @@ export default async function InterviewsPage() {
                     </td>
                     <td className="right num">
                       {r.score === null ? "—" : <strong>{r.score}%</strong>}
-                      {r.score !== null && r.passMark !== null && (
-                        <div className="small faint">{{ pass: "Pass", borderline: "Borderline", below: "Below" }[progression(r.score, r.passMark)]} · needs {r.passMark}%</div>
-                      )}
+                      {r.practicalKind && r.practicalScore !== null && <div className="small faint">Practical {r.practicalScore}%</div>}
+                      {(() => {
+                        const o = r.status === "completed" ? outcomeOf(r) : null;
+                        return o ? <div className="small faint">{{ pass: "Pass", borderline: "Borderline", below: "Below" }[o.progression]}{o.combined !== null ? ` · combined ${o.combined}%` : ` · needs ${o.mcqPassMark}%`}</div> : null;
+                      })()}
                     </td>
                     <td>{integrity ? <span className={`pill ${FLAG[integrity.flag].cls}`}>{FLAG[integrity.flag].label}</span> : <span className="faint">—</span>}</td>
                     <td className="small num">{r.status === "ready" && !expired ? r.code : <span className="faint">—</span>}</td>

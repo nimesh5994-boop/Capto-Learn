@@ -9,7 +9,10 @@ import { interviewHrReportEmail, interviewReceiptEmail } from "@/lib/emailConten
 import { firmBrandOf } from "@/lib/notify";
 import { appUrl } from "@/lib/url";
 import { getLesson, getTrack, tracks, trackLessons } from "@/content";
-import { CATEGORIES, DECLARATION, hashSecret, isCategory, judgeIntegrity, markInterview, nextAction, pickInterviewQuestions, progression, PROGRESSION_LABEL, type IntegrityEvent, type PoolTrack } from "./rules";
+import { CATEGORIES, DECLARATION, hashSecret, isCategory, judgeIntegrity, markInterview, nextAction, pickInterviewQuestions, PROGRESSION_LABEL, type IntegrityEvent, type PoolTrack } from "./rules";
+import { cleanAnswers, emptyAnswers, markPractical, pickTask, type PracticalKind, type PracticalResult } from "./practical";
+import { PRACTICAL_TASKS, taskById } from "./practicalTasks";
+import { outcomeOf } from "./outcome";
 import { dateTime } from "@/lib/format";
 
 /* Interview tests: storage and the candidate's session. The candidate has no account — the link (or code)
@@ -17,6 +20,8 @@ import { dateTime } from "@/lib/format";
 
 const COOKIE = "capto_iv";
 const GRACE_MS = 15_000; // network slack after the deadline
+/** How long a candidate has between the multiple-choice test and the practical before the practical is forfeited. */
+export const BREAK_MS = 10 * 60_000;
 const MAX_EVENTS = 400;
 
 export const pool = (): PoolTrack[] =>
@@ -35,7 +40,11 @@ export async function findByKey(key: string): Promise<InterviewTest | null> {
 
 /** Closes a started test whose time is up (marking what was answered), so every reader sees the final state. */
 export async function settle(row: InterviewTest): Promise<InterviewTest> {
-  if (row.status === "started" && row.deadlineAt && Date.now() > row.deadlineAt.getTime() + GRACE_MS) return finish(row, [{ t: new Date().toISOString(), type: "time-up" }]);
+  if (row.status !== "started") return row;
+  if (row.phase === "mcq" && row.deadlineAt && Date.now() > row.deadlineAt.getTime() + GRACE_MS) return finish(row, [{ t: new Date().toISOString(), type: "time-up" }]);
+  // Left the short break without starting the practical: it is forfeited (scored as nothing) and the test closes.
+  if (row.phase === "between" && row.mcqCompletedAt && Date.now() > row.mcqCompletedAt.getTime() + BREAK_MS + GRACE_MS) return finishPractical(row, undefined, [{ t: new Date().toISOString(), type: "practical-forfeited" }]);
+  if (row.phase === "practical" && row.practicalDeadlineAt && Date.now() > row.practicalDeadlineAt.getTime() + GRACE_MS) return finishPractical(row, undefined, [{ t: new Date().toISOString(), type: "time-up" }]);
   return row;
 }
 
@@ -96,7 +105,7 @@ const clean = (events: IntegrityEvent[]) =>
 
 /** Saves one answer (and any events since the last save). Only the device that started, and only in time. */
 export async function answer(row: InterviewTest, key: string, choice: number, events: IntegrityEvent[]): Promise<"ok" | "time-up" | "denied"> {
-  if (row.status !== "started" || !(await ownsSession(row))) return "denied";
+  if (row.status !== "started" || row.phase !== "mcq" || !(await ownsSession(row))) return "denied";
   if (row.deadlineAt && Date.now() > row.deadlineAt.getTime() + GRACE_MS) {
     await finish(row, [...clean(events), { t: new Date().toISOString(), type: "time-up" }]);
     return "time-up";
@@ -123,19 +132,110 @@ export async function logEvents(row: InterviewTest, events: IntegrityEvent[]): P
     .where(and(eq(interviewTests.id, row.id), eq(interviewTests.status, "started")));
 }
 
-/** Marks and closes the test. */
+/**
+ * Marks the multiple-choice test. With no practical part the test closes here; with one, the candidate moves to a short
+ * break and the practical starts from their own click.
+ */
 export async function finish(row: InterviewTest, events: IntegrityEvent[]): Promise<InterviewTest> {
   const marked = markInterview(row.questions, row.answers, (q) => quizOf(q.lessonId, q.questionId)?.answer);
   const db = await getDb();
+  const now = new Date();
+  const log = [...row.events, ...events, { t: now.toISOString(), type: row.practicalKind ? "mcq-finished" : "finished" }].slice(-MAX_EVENTS);
+  if (row.practicalKind) {
+    const [next] = await db
+      .update(interviewTests)
+      .set({ phase: "between", score: marked.score, mcqCompletedAt: now, events: log })
+      .where(and(eq(interviewTests.id, row.id), eq(interviewTests.status, "started"), eq(interviewTests.phase, "mcq")))
+      .returning();
+    return next ?? row;
+  }
   const [done] = await db
     .update(interviewTests)
-    .set({ status: "completed", completedAt: new Date(), score: marked.score, events: [...row.events, ...events, { t: new Date().toISOString(), type: "finished" }].slice(-MAX_EVENTS) })
-    .where(and(eq(interviewTests.id, row.id), eq(interviewTests.status, "started")))
+    .set({ status: "completed", phase: "done", completedAt: now, score: marked.score, events: log })
+    .where(and(eq(interviewTests.id, row.id), eq(interviewTests.status, "started"), eq(interviewTests.phase, "mcq")))
     .returning();
   // Only the call that actually closed the test sends the receipt, so it goes once (no score — that's the firm's).
-  if (done?.candidateEmail) await sendReceipt(done);
-  if (done) await sendHrReport(done);
+  if (done) await announce(done);
   return done ?? row;
+}
+
+async function announce(done: InterviewTest) {
+  if (done.candidateEmail) await sendReceipt(done);
+  await sendHrReport(done);
+}
+
+/** Starts the practical (the candidate's own click, within the break). Picks the task for this test and starts its clock. */
+export async function startPractical(row: InterviewTest): Promise<InterviewTest | "denied" | "forfeited"> {
+  if (row.status !== "started" || row.phase !== "between" || !row.practicalKind || !(await ownsSession(row))) return "denied";
+  if (!row.mcqCompletedAt || Date.now() > row.mcqCompletedAt.getTime() + BREAK_MS + GRACE_MS) {
+    await finishPractical(row, undefined, [{ t: new Date().toISOString(), type: "practical-forfeited" }]);
+    return "forfeited";
+  }
+  const task = pickTask(PRACTICAL_TASKS, row.practicalKind as PracticalKind, row.id);
+  if (!task) return "denied";
+  const now = new Date();
+  const db = await getDb();
+  const [next] = await db
+    .update(interviewTests)
+    .set({
+      phase: "practical",
+      practicalTaskId: task.id,
+      practicalStartedAt: now,
+      practicalDeadlineAt: new Date(now.getTime() + (row.practicalMinutes ?? 30) * 60_000),
+      practicalAnswers: emptyAnswers(),
+      events: [...row.events, { t: now.toISOString(), type: "practical-started" }].slice(-MAX_EVENTS),
+    })
+    .where(and(eq(interviewTests.id, row.id), eq(interviewTests.status, "started"), eq(interviewTests.phase, "between")))
+    .returning();
+  return next ?? "denied";
+}
+
+/** Saves the candidate's work in progress, so a refresh or dropped connection doesn't lose it. */
+export async function savePractical(row: InterviewTest, raw: unknown, events: IntegrityEvent[]): Promise<"ok" | "time-up" | "denied"> {
+  if (row.status !== "started" || row.phase !== "practical" || !row.practicalTaskId || !(await ownsSession(row))) return "denied";
+  const task = taskById(row.practicalTaskId);
+  if (!task) return "denied";
+  if (row.practicalDeadlineAt && Date.now() > row.practicalDeadlineAt.getTime() + GRACE_MS) {
+    await finishPractical(row, raw, [...clean(events), { t: new Date().toISOString(), type: "time-up" }]);
+    return "time-up";
+  }
+  const db = await getDb();
+  await db
+    .update(interviewTests)
+    .set({ practicalAnswers: cleanAnswers(task, raw), events: sql`${interviewTests.events} || ${JSON.stringify(clean(events))}::jsonb` })
+    .where(and(eq(interviewTests.id, row.id), eq(interviewTests.status, "started"), eq(interviewTests.phase, "practical")));
+  return "ok";
+}
+
+/** Marks the practical (from what was sent, else what was last saved) and closes the whole test. */
+export async function finishPractical(row: InterviewTest, raw: unknown, events: IntegrityEvent[]): Promise<InterviewTest> {
+  const task = row.practicalTaskId ? taskById(row.practicalTaskId) : undefined;
+  const answers = task ? (raw !== undefined ? cleanAnswers(task, raw) : (row.practicalAnswers ?? emptyAnswers())) : emptyAnswers();
+  const percent = task ? markPractical(task, answers).percent : 0;
+  const db = await getDb();
+  const now = new Date();
+  const [done] = await db
+    .update(interviewTests)
+    .set({
+      status: "completed",
+      phase: "done",
+      completedAt: now,
+      practicalScore: percent,
+      practicalAnswers: answers,
+      events: [...row.events, ...clean(events), { t: now.toISOString(), type: "finished" }].slice(-MAX_EVENTS),
+    })
+    .where(and(eq(interviewTests.id, row.id), eq(interviewTests.status, "started"), sql`${interviewTests.phase} in ('between', 'practical')`))
+    .returning();
+  if (done) await announce(done);
+  return done ?? row;
+}
+
+/** The marked practical for a finished test, for the firm's report. Null when there was none or no task was set. */
+export function practicalResultOf(row: InterviewTest): { taskTitle: string; result: PracticalResult } | null {
+  if (!row.practicalKind || !row.practicalTaskId) return null;
+  const task = taskById(row.practicalTaskId);
+  if (!task) return null;
+  return { taskTitle: task.title, result: markPractical(task, row.practicalAnswers ?? emptyAnswers()) };
 }
 
 /** Emails the HR report to the named recipient, or to whoever set the test up. Failures are logged, never thrown at the candidate. */
@@ -151,7 +251,8 @@ async function sendHrReport(t: InterviewTest) {
     if (!org || !to) return;
     const marked = markInterview(t.questions, t.answers, (q) => quizOf(q.lessonId, q.questionId)?.answer);
     const integrity = judgeIntegrity(t.events);
-    const outcome = t.passMark !== null ? progression(marked.score, t.passMark) : null;
+    const o = outcomeOf(t);
+    const outcome = o?.progression ?? null;
     const tookMin = t.startedAt && t.completedAt ? Math.max(1, Math.round((t.completedAt.getTime() - t.startedAt.getTime()) / 60000)) : null;
     await sendBuiltEmail({
       to,
@@ -169,6 +270,8 @@ async function sendHrReport(t: InterviewTest) {
         total: marked.total,
         passMark: t.passMark,
         outcome: outcome ? PROGRESSION_LABEL[outcome] : null,
+        practical: o?.practicalLabel ? { label: o.practicalLabel, score: t.practicalScore ?? 0, passMark: o.practicalPassMark ?? 0 } : null,
+        combined: o?.combined ?? null,
         topics: Object.entries(marked.bySubject).map(([slug, s]) => ({ label: getTrack(slug)?.title ?? slug, ...s })),
         integrity: integrity.flag === "clear" ? "No concerns" : integrity.flag === "review" ? "Worth asking about" : "Concern: consider a supervised re-test",
         integrityReasons: integrity.reasons,

@@ -9,8 +9,9 @@ import { AccessError, authorize } from "@/lib/auth/dal";
 import { actorOf, audit } from "@/lib/audit";
 import { interviewLimit } from "@/lib/plans";
 import { tracks } from "@/content";
+import { PRACTICAL_KINDS } from "@/lib/interviews/practical";
 import { CATEGORIES, DECLARATION, hashSecret, newCredentials, type IntegrityEvent } from "@/lib/interviews/rules";
-import { answer, findByKey, finish, interviewsThisMonth, logEvents, ownsSession, start } from "@/lib/interviews/store";
+import { answer, findByKey, finish, finishPractical, interviewsThisMonth, logEvents, ownsSession, savePractical, start, startPractical } from "@/lib/interviews/store";
 import { sendBuiltEmail } from "@/lib/email";
 import { interviewInviteEmail } from "@/lib/emailContent";
 import { firmBrandOf } from "@/lib/notify";
@@ -40,6 +41,8 @@ const CreateSchema = z.object({
   category: z.enum(["fresher", "semi", "experienced"]).optional(),
   passMark: z.coerce.number().int().min(1, { error: "The pass mark must be between 1 and 100." }).max(100, { error: "The pass mark must be between 1 and 100." }).optional(),
   reportEmail: z.union([z.email({ error: "The report email doesn't look right." }), z.literal("")]).optional(),
+  /** Add the category's practical test (journals or trial balance) after the multiple-choice test. On by default. */
+  withPractical: z.boolean().optional(),
 });
 
 export async function createInterview(input: z.input<typeof CreateSchema>): Promise<Result<{ id: string; token: string; code: string; emailed: boolean }>> {
@@ -70,6 +73,8 @@ export async function createInterview(input: z.input<typeof CreateSchema>): Prom
         // A standard category carries its own pass mark unless the firm set one; a custom test has none unless given.
         passMark: parsed.data.passMark ?? (parsed.data.category ? CATEGORIES[parsed.data.category].passMark : null),
         reportEmail: parsed.data.reportEmail || null,
+        practicalKind: parsed.data.category && parsed.data.withPractical !== false ? CATEGORIES[parsed.data.category].practical : null,
+        practicalMinutes: parsed.data.category && parsed.data.withPractical !== false ? PRACTICAL_KINDS[CATEGORIES[parsed.data.category].practical].minutes : null,
         questionCount: parsed.data.questionCount,
         minutes: parsed.data.minutes,
         tokenHash: hashSecret(token),
@@ -179,6 +184,43 @@ export async function finishInterview(key: string, events: IntegrityEvent[]): Pr
     await logEvents(row, ev.data as IntegrityEvent[]);
     const fresh = await findByKey(key);
     if (fresh?.status === "started") await finish(fresh, []);
+    return null;
+  });
+}
+
+/* ───────────── The practical test (candidate side) ───────────── */
+
+/** Starts the practical after the multiple-choice test. The candidate's own click, within the break. */
+export async function beginPractical(key: string): Promise<Result<null>> {
+  return guard(async () => {
+    const row = await findByKey(key);
+    if (!row) throw new AccessError("This test can't be continued here.");
+    const r = await startPractical(row);
+    if (r === "forfeited") throw new AccessError("The break has ended, so the practical test can no longer be started. Your result has been sent to the firm.");
+    if (r === "denied") throw new AccessError("The practical test can't be started here.");
+    return null;
+  });
+}
+
+/** Saves work in progress (the browser calls this every few seconds). */
+export async function savePracticalWork(key: string, work: unknown, events: IntegrityEvent[]): Promise<Result<"ok" | "time-up">> {
+  return guard(async () => {
+    const row = await findByKey(key);
+    const ev = Events.safeParse(events);
+    if (!row || !ev.success) throw new AccessError("Couldn't save your work.");
+    const r = await savePractical(row, work, ev.data as IntegrityEvent[]);
+    if (r === "denied") throw new AccessError("This test can't be continued here.");
+    return r;
+  });
+}
+
+/** Hands in the practical: marks it and closes the whole test. */
+export async function submitPractical(key: string, work: unknown, events: IntegrityEvent[]): Promise<Result<null>> {
+  return guard(async () => {
+    const row = await findByKey(key);
+    const ev = Events.safeParse(events);
+    if (!row || row.status !== "started" || row.phase !== "practical" || !ev.success || !(await ownsSession(row))) throw new AccessError("This test can't be finished here.");
+    await finishPractical(row, work, ev.data as IntegrityEvent[]);
     return null;
   });
 }
