@@ -31,6 +31,12 @@ Most practices run a year-end job in the same order:
     },
     {
       kind: "callout",
+      tone: "warning",
+      title: "This route is mandatory, for Associates and Outsourcing alike",
+      md: `The eight stages above and the working paper standards below are the **required** way to run a year-end job, for both the Associates and the Outsourcing teams. They are not a suggested route. In practice the steps most often skipped are the planning review, reconciling the basics before building anything on them, numbering each adjustment, and clearing review points. A reviewer should be able to reject a file that does not follow the route. Your team lead can assign this lesson so completion is recorded for everyone who prepares year-end accounts.`,
+    },
+    {
+      kind: "callout",
       tone: "rule",
       title: "What every working paper needs",
       md: `Whatever template your firm uses, each schedule should show:
