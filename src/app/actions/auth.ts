@@ -10,7 +10,7 @@ import { assertSeatAvailable } from "@/lib/entitlements";
 import { domainAllowed, JOIN_ROLES } from "@/lib/teamRules";
 import { hashPassword, verifyPasswordOrDummy } from "@/lib/auth/password";
 import { clearPendingChallenge, createSession, deleteSession } from "@/lib/auth/session";
-import { beginChallenge, checkCode, resendCode, userNeedsCode } from "@/lib/auth/twoFactor";
+import { beginChallenge, checkCode, resendCode, secondFactorFor, switchToEmail } from "@/lib/auth/twoFactor";
 import { TRIAL_DAYS, planOf } from "@/lib/plans";
 import { isPlatformAdminEmail } from "@/lib/auth/dal";
 import { isPlatformRole } from "@/lib/rbac";
@@ -131,8 +131,9 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   if (user.status !== "active") return { error: "This account has been deactivated. Ask an admin in your firm to restore access." };
   await clearLimit(accountKey);
   // Right password, but this person also needs the emailed code: nothing is signed in until it's entered.
-  if (userNeedsCode(user)) {
-    const started = await beginChallenge(user);
+  const method = secondFactorFor(user);
+  if (method) {
+    const started = await beginChallenge(user, method);
     if (!started.ok) return { error: started.error };
     redirect("/login/verify");
   }
@@ -160,6 +161,12 @@ export async function verifyLoginCode(_: FormState, formData: FormData): Promise
 
 export async function resendLoginCode(): Promise<FormState> {
   const r = await resendCode();
+  return r.ok ? { success: r.notice } : { error: r.error };
+}
+
+/** "Email me a code instead": the fallback when the authenticator app isn't to hand. */
+export async function emailCodeInstead(): Promise<FormState> {
+  const r = await switchToEmail();
   return r.ok ? { success: r.notice } : { error: r.error };
 }
 

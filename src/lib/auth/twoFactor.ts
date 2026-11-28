@@ -1,30 +1,41 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, or, lt, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
-import { loginChallenges, users, type User } from "@/lib/db/schema";
+import { loginChallenges, totpBackupCodes, users, type User } from "@/lib/db/schema";
 import { emailConfigured, sendBuiltEmail } from "@/lib/email";
 import { signInCodeEmail } from "@/lib/emailContent";
 import { isPlatformAdminEmail } from "@/lib/auth/dal";
 import { blockedFor, clientIp, LIMITS, recordFailure, waitText } from "@/lib/security/rateLimit";
 import { clearPendingChallenge, readPendingChallenge, setPendingChallenge } from "@/lib/auth/session";
+import { openSecret } from "@/lib/auth/secretBox";
+import { hashBackupCode, looksLikeBackupCode, verifyTotp } from "@/lib/auth/totp";
 import { challengeState, CODE_MINUTES, CODE_PATTERN, codeMatches, hashCode, isTwoFactorRequired, MAX_ATTEMPTS, needsSecondFactor, newCode, resendWait } from "@/lib/auth/twoFactorRules";
 
 /**
- * Codes are only demanded where they can actually be delivered: when email is configured, or in development (where the
+ * Emailed codes are only demanded where they can actually be delivered: when email is configured, or in development (where the
  * code is printed to the server console so the flow can be tried without a mail account). A live site with email switched
- * off therefore doesn't lock its admins out.
+ * off therefore doesn't lock its admins out. An authenticator app needs no email, so it is always honoured once set up.
  */
 export const twoFactorActive = () => emailConfigured() || process.env.NODE_ENV !== "production";
 
-export function userNeedsCode(user: User): boolean {
+export type Method = "totp" | "email";
+
+const bypassed = (user: User) => !!user.twoFactorBypassUntil && user.twoFactorBypassUntil.getTime() > Date.now();
+
+/** Which second step this person's sign-in needs: their authenticator app if set up, else an emailed code if required or opted in, else none. */
+export function secondFactorFor(user: User): Method | null {
+  if (bypassed(user)) return null;
+  if (user.totpEnabledAt && user.totpSecret) return "totp";
   return needsSecondFactor({
     active: twoFactorActive(),
     required: isTwoFactorRequired({ role: user.role, platformRole: user.platformRole, isPlatformAdminEmail: isPlatformAdminEmail(user.email) }),
     enabled: user.twoFactorEnabled,
     bypassUntil: user.twoFactorBypassUntil,
     now: new Date(),
-  });
+  })
+    ? "email"
+    : null;
 }
 
 async function emailCode(user: User, code: string): Promise<boolean> {
@@ -45,13 +56,21 @@ async function emailCode(user: User, code: string): Promise<boolean> {
 
 export type StepResult = { ok: true } | { ok: false; error: string };
 
-/** Called after the password is right: creates the challenge, emails the code and sets the code-step cookie. */
-export async function beginChallenge(user: User): Promise<StepResult> {
+/** Called after the password is right: creates the challenge (emailing a code if that is the method) and sets the code-step cookie. */
+export async function beginChallenge(user: User, method: Method): Promise<StepResult> {
   const db = await getDb();
   const id = randomUUID();
-  const code = newCode();
-  await db.insert(loginChallenges).values({ id, userId: user.id, codeHash: hashCode(id, code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000) });
-  if (!(await emailCode(user, code))) {
+  const code = method === "email" ? newCode() : null;
+  // An app sign-in has had no email sent, so the fallback email isn't made to wait and its sends start from zero.
+  await db.insert(loginChallenges).values({
+    id,
+    userId: user.id,
+    method,
+    codeHash: code ? hashCode(id, code) : "",
+    expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000),
+    ...(method === "totp" ? { sendCount: 0, lastSentAt: new Date(0) } : {}),
+  });
+  if (code && !(await emailCode(user, code))) {
     await db.delete(loginChallenges).where(eq(loginChallenges.id, id));
     return { ok: false, error: "We couldn't email your sign-in code just now. Please try again in a minute." };
   }
@@ -72,6 +91,33 @@ export type VerifyResult = { ok: true; user: User } | { ok: false; error: string
 
 const START_AGAIN = "That sign-in has expired. Please sign in again.";
 
+/** Whether an authenticator-app code is right for this person, and not a replay. Records the step on success. */
+async function appCodeAccepted(u: User, code: string): Promise<boolean> {
+  const secret = u.totpSecret ? openSecret(u.totpSecret) : null;
+  if (!secret) return false;
+  const step = verifyTotp(secret, code, new Date(), u.totpLastStep);
+  if (step === null) return false;
+  const db = await getDb();
+  // Claim the step atomically: of two requests with the same code, only one gets to use it.
+  const [claimed] = await db
+    .update(users)
+    .set({ totpLastStep: step })
+    .where(and(eq(users.id, u.id), or(isNull(users.totpLastStep), lt(users.totpLastStep, step))))
+    .returning({ id: users.id });
+  return !!claimed;
+}
+
+/** Spends one backup code if it is unused and belongs to this person. */
+async function backupCodeAccepted(userId: string, typed: string): Promise<boolean> {
+  const db = await getDb();
+  const [claimed] = await db
+    .update(totpBackupCodes)
+    .set({ usedAt: new Date() })
+    .where(and(eq(totpBackupCodes.userId, userId), eq(totpBackupCodes.codeHash, hashBackupCode(typed)), isNull(totpBackupCodes.usedAt)))
+    .returning({ id: totpBackupCodes.id });
+  return !!claimed;
+}
+
 export async function checkCode(rawCode: string): Promise<VerifyResult> {
   const cur = await currentChallenge();
   if (!cur) return { ok: false, error: START_AGAIN, restart: true };
@@ -83,17 +129,24 @@ export async function checkCode(rawCode: string): Promise<VerifyResult> {
   const state = challengeState(c, new Date());
   if (state === "locked") return { ok: false, error: "Too many wrong codes. Please sign in again.", restart: true };
   if (state !== "open") return { ok: false, error: START_AGAIN, restart: true };
-  const code = rawCode.replace(/\s/g, "");
-  if (!CODE_PATTERN.test(code)) return { ok: false, error: "Enter the 6-digit code from the email." };
+  const typed = rawCode.trim();
+  const code = typed.replace(/\s/g, "");
+  const isBackup = !CODE_PATTERN.test(code) && looksLikeBackupCode(typed);
+  if (!CODE_PATTERN.test(code) && !isBackup) return { ok: false, error: "Enter the 6-digit code, or one of your backup codes." };
 
   const db = await getDb();
-  if (!codeMatches(c.id, code, c.codeHash)) {
+  let right: boolean;
+  if (isBackup) right = await backupCodeAccepted(u.id, typed);
+  else if (c.method === "totp") right = await appCodeAccepted(u, code);
+  else right = codeMatches(c.id, code, c.codeHash);
+
+  if (!right) {
     const [after] = await db.update(loginChallenges).set({ attempts: sql`${loginChallenges.attempts} + 1` }).where(eq(loginChallenges.id, c.id)).returning({ attempts: loginChallenges.attempts });
     await recordFailure(ipKey, LIMITS.twoFactorIp.windowSec);
     const left = MAX_ATTEMPTS - (after?.attempts ?? MAX_ATTEMPTS);
     return left > 0 ? { ok: false, error: `That code isn't right. ${left} ${left === 1 ? "try" : "tries"} left.` } : { ok: false, error: "Too many wrong codes. Please sign in again.", restart: true };
   }
-  // Claim it atomically, so two requests with the same correct code can't both sign in.
+  // Claim the challenge atomically, so two requests with the same correct code can't both sign in.
   const [claimed] = await db
     .update(loginChallenges)
     .set({ usedAt: new Date() })
@@ -105,11 +158,12 @@ export async function checkCode(rawCode: string): Promise<VerifyResult> {
   return { ok: true, user: u };
 }
 
-/** Emails a fresh code for the same sign-in (new code, new 10 minutes), within the resend limits. */
+/** Emails a fresh code for the same sign-in (new code, new 10 minutes), within the resend limits. Only for email-method sign-ins. */
 export async function resendCode(): Promise<StepResult & { notice?: string }> {
   const cur = await currentChallenge();
   if (!cur) return { ok: false, error: START_AGAIN };
   const { c, u } = cur;
+  if (c.method !== "email") return { ok: false, error: "This sign-in uses your authenticator app." };
   if (challengeState(c, new Date()) === "used" || c.attempts >= MAX_ATTEMPTS) return { ok: false, error: START_AGAIN };
   const wait = resendWait(c, new Date());
   if (wait === -1) return { ok: false, error: "No more codes can be sent for this sign-in. Please sign in again." };
@@ -122,4 +176,29 @@ export async function resendCode(): Promise<StepResult & { notice?: string }> {
     .where(eq(loginChallenges.id, c.id));
   if (!(await emailCode(u, code))) return { ok: false, error: "We couldn't email a new code just now. Please try again in a minute." };
   return { ok: true, notice: "A new code is on its way. The previous one no longer works." };
+}
+
+/**
+ * The fallback: someone whose sign-in is waiting for their authenticator app asks for an emailed code instead (lost or
+ * flat phone). The same sign-in then waits for the emailed code. The attempt counter carries over, so it can't be used to
+ * get more guesses.
+ */
+export async function switchToEmail(): Promise<StepResult & { notice?: string }> {
+  const cur = await currentChallenge();
+  if (!cur) return { ok: false, error: START_AGAIN };
+  const { c, u } = cur;
+  if (c.method !== "totp") return { ok: false, error: "This sign-in already uses an emailed code." };
+  if (!twoFactorActive()) return { ok: false, error: "Emailed codes aren't available on this site. Use one of your backup codes." };
+  if (challengeState(c, new Date()) !== "open") return { ok: false, error: START_AGAIN };
+  const wait = resendWait(c, new Date());
+  if (wait === -1) return { ok: false, error: "No more codes can be sent for this sign-in. Please sign in again." };
+  if (wait > 0) return { ok: false, error: `Please wait ${wait} seconds before asking for an emailed code.` };
+  const db = await getDb();
+  const code = newCode();
+  await db
+    .update(loginChallenges)
+    .set({ method: "email", codeHash: hashCode(c.id, code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000), sendCount: sql`${loginChallenges.sendCount} + 1`, lastSentAt: new Date() })
+    .where(eq(loginChallenges.id, c.id));
+  if (!(await emailCode(u, code))) return { ok: false, error: "We couldn't email a code just now. Please try again in a minute." };
+  return { ok: true, notice: "We've emailed you a code. Enter it below." };
 }

@@ -1,3 +1,7 @@
+import { and, count, eq, isNull } from "drizzle-orm";
+import { getDb } from "@/lib/db/client";
+import { totpBackupCodes } from "@/lib/db/schema";
+import { AuthenticatorCard } from "@/components/AuthenticatorCard";
 import { isPlatformAdminEmail, requireUser } from "@/lib/auth/dal";
 import { twoFactorActive } from "@/lib/auth/twoFactor";
 import { isTwoFactorRequired } from "@/lib/auth/twoFactorRules";
@@ -13,7 +17,9 @@ export const metadata = { title: "My account" };
 export default async function AccountPage() {
   const ctx = await requireUser();
   const { user, org } = ctx;
-  const twoFactorRequired = isTwoFactorRequired({ role: user.role, platformRole: ctx.platformRole, isPlatformAdminEmail: isPlatformAdminEmail(user.email) });
+  const db = await getDb();
+  const [{ n: backupLeft }] = await db.select({ n: count() }).from(totpBackupCodes).where(and(eq(totpBackupCodes.userId, user.id), isNull(totpBackupCodes.usedAt)));
+  const twoFactorRequired =isTwoFactorRequired({ role: user.role, platformRole: ctx.platformRole, isPlatformAdminEmail: isPlatformAdminEmail(user.email) });
   const groups = permissionGroups()
     .map((g) => ({ ...g, items: g.items.filter((i) => ctx.can(i.key)) }))
     .filter((g) => g.items.length);
@@ -91,6 +97,8 @@ export default async function AccountPage() {
         )}
         {!twoFactorActive() && <p className="small muted" style={{ margin: 0 }}>Email sending isn&apos;t switched on for this site yet, so codes aren&apos;t being asked for.</p>}
       </SettingsForm>
+
+      <AuthenticatorCard enabled={!!user.totpEnabledAt} backupLeft={backupLeft} />
 
       <SettingsForm action={signOutOtherDevices} title="Signed-in devices" description="Signed in somewhere you no longer use, or on a shared computer? This ends every other session. This device stays signed in. Changing your password does the same." submitLabel="Sign out other devices">
         <span className="small muted">You can use this at any time without changing your password.</span>

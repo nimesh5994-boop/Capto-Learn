@@ -62,6 +62,11 @@ export const users = pgTable("users", {
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   /** Break-glass: until this time the person isn't asked for a sign-in code (set by a super admin if their mailbox is unreachable). */
   twoFactorBypassUntil: timestamp("two_factor_bypass_until", { withTimezone: true }),
+  /** Authenticator-app secret, encrypted (see lib/auth/secretBox). Set while setting up; the app counts as on once totpEnabledAt is set. */
+  totpSecret: text("totp_secret"),
+  totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+  /** The last 30-second step accepted, so the same app code can't be used twice. */
+  totpLastStep: integer("totp_last_step"),
   role: text("role").$type<Role>().notNull().default("staff"),
   /** When set, this custom role's permissions replace the built-in role's. */
   customRoleId: uuid("custom_role_id").references(() => customRoles.id, { onDelete: "set null" }),
@@ -149,6 +154,8 @@ export const rateLimits = pgTable("rate_limits", {
 export const loginChallenges = pgTable("login_challenges", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Which code this sign-in is waiting for: the authenticator app, or one emailed (the fallback). */
+  method: text("method").$type<"totp" | "email">().notNull().default("email"),
   codeHash: text("code_hash").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   /** Wrong guesses against the current code; the challenge is cancelled at the limit. */
@@ -159,6 +166,19 @@ export const loginChallenges = pgTable("login_challenges", {
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** One-time backup codes for the authenticator app (hashed). A code is spent by setting usedAt. */
+export const totpBackupCodes = pgTable(
+  "totp_backup_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("totp_backup_codes_user_idx").on(t.userId)]
+);
 
 export const passwordResets = pgTable("password_resets", {
   id: uuid("id").primaryKey().defaultRandom(),

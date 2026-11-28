@@ -18,13 +18,22 @@ export default async function VerifyPage() {
       <div className={`card card-pad ${styles.card}`}>
         <div className={styles.head}>
           <CaptoLogo size="lg" />
-          <h1>Check your email</h1>
-          <p className="muted">
-            We&apos;ve sent a 6-digit code to {maskEmail(cur.u.email)}. Enter it below to finish signing in. It works once and expires in {CODE_MINUTES} minutes.
-          </p>
+          {cur.c.method === "totp" ? (
+            <>
+              <h1>Enter your code</h1>
+              <p className="muted">Open your authenticator app and enter the 6-digit code for Capto Learn to finish signing in.</p>
+            </>
+          ) : (
+            <>
+              <h1>Check your email</h1>
+              <p className="muted">
+                We&apos;ve sent a 6-digit code to {maskEmail(cur.u.email)}. Enter it below to finish signing in. It works once and expires in {CODE_MINUTES} minutes.
+              </p>
+            </>
+          )}
         </div>
-        {dev && <p className="small muted">Development: email isn&apos;t configured, so the code is printed in the server console.</p>}
-        <VerifyForm />
+        {dev && cur.c.method === "email" && <p className="small muted">Development: email isn&apos;t configured, so the code is printed in the server console.</p>}
+        <VerifyForm key={cur.c.method} method={cur.c.method} />
       </div>
     </AuthShell>
   );
