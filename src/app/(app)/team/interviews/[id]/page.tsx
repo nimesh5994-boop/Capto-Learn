@@ -4,7 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { ArrowLeft, CheckCircle2, Clock, FileSignature, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db/client";
-import { interviewTests } from "@/lib/db/schema";
+import { emailLog, interviewTests } from "@/lib/db/schema";
+import { buildTrail, inviteSummary } from "@/lib/interviews/trail";
 import { getLesson, getTrack } from "@/content";
 import { LEVELS } from "@/content/types";
 import { DIFFICULTIES, judgeIntegrity, markInterview, nextAction, PROGRESSION_LABEL } from "@/lib/interviews/rules";
@@ -39,6 +40,13 @@ export default async function InterviewReport({ params }: { params: Promise<{ id
   const [found] = await db.select().from(interviewTests).where(and(eq(interviewTests.id, id), eq(interviewTests.organizationId, ctx.org.id)));
   if (!found) notFound();
   const r = await settle(found);
+  const emails = await db
+    .select()
+    .from(emailLog)
+    .where(and(eq(emailLog.kind, "interview"), eq(emailLog.relatedId, r.id), eq(emailLog.organizationId, ctx.org.id)));
+  const trailTest = { candidateEmail: r.candidateEmail, firstOpenedAt: r.firstOpenedAt, startedAt: r.startedAt, completedAt: r.completedAt };
+  const trail = buildTrail(trailTest, emails);
+  const trailSummary = inviteSummary(trailTest, emails);
   const marked = markInterview(r.questions, r.answers, (q) => quizOf(q.lessonId, q.questionId)?.answer);
   const integrity = judgeIntegrity(r.events);
   const outcome = outcomeOf(r);
@@ -60,6 +68,31 @@ export default async function InterviewReport({ params }: { params: Promise<{ id
           </p>
         </div>
       </div>
+
+      <section className="card card-pad" style={{ marginBottom: 16 }}>
+        <div className="row between" style={{ marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+          <h2 style={{ margin: 0 }}>Email and activity trail</h2>
+          {trailSummary && <span className={`pill ${trailSummary.tone === "problem" ? "pill-declined" : trailSummary.tone === "ok" ? "pill-accepted" : "pill-sent"}`}>{trailSummary.text}</span>}
+        </div>
+        {trail.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>
+            {r.candidateEmail ? "Nothing recorded yet." : "No candidate email address was entered, so nothing was emailed. Send them the link or code yourself; the trail will still show when they open it."}
+          </p>
+        ) : (
+          <ol className={styles.timeline}>
+            {trail.map((t, i) => (
+              <li key={i} className={t.tone === "problem" ? styles.timelineWarn : undefined}>
+                <span>{dateTime(t.at)}</span>
+                {t.label}
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className="small faint" style={{ margin: "8px 0 0" }}>
+          &ldquo;Candidate opened the assessment link&rdquo; is recorded by this site and is the dependable sign they have seen it. &ldquo;Email opened&rdquo; relies on a tracking image that many mail apps block or
+          load automatically, so treat it as a hint only. Delivery and bounce notices come from the email provider.
+        </p>
+      </section>
 
       {r.status !== "completed" ? (
         <div className="card card-pad muted">

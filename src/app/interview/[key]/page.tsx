@@ -7,7 +7,7 @@ import { CANDIDATE_MESSAGE, DECLARATION, DIFFICULTIES, judgeIntegrity } from "@/
 import { outcomeOf } from "@/lib/interviews/outcome";
 import { emptyAnswers, pickTask, PRACTICAL_KINDS, type PracticalKind } from "@/lib/interviews/practical";
 import { PRACTICAL_TASKS, taskById } from "@/lib/interviews/practicalTasks";
-import { BREAK_MS, candidateView, findByKey, nextQuestion } from "@/lib/interviews/store";
+import { BREAK_MS, candidateView, findByKey, markOpened, nextQuestion } from "@/lib/interviews/store";
 import { blockedFor, clientIp, LIMITS, recordFailure, waitText } from "@/lib/security/rateLimit";
 import { PracticalIntro } from "./PracticalIntro";
 import { PracticalRunner } from "./PracticalRunner";
@@ -36,6 +36,8 @@ export default async function InterviewPage({ params }: { params: Promise<{ key:
   const row = wait ? null : await findByKey(plainKey);
   if (codeKey && !wait && !row) await recordFailure(codeKey, LIMITS.interviewCodeIp.windowSec);
   const view = await candidateView(row);
+  // A real, usable link was opened (not an expired or withdrawn one): note when, once.
+  if (row && (view === "intro" || view === "test")) await markOpened(row);
   const db = await getDb();
   const org = row ? (await db.select({ name: organizations.name, logo: organizations.logoDataUrl, colour: organizations.brandColor }).from(organizations).where(eq(organizations.id, row.organizationId)))[0] : null;
 

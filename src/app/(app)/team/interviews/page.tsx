@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { UserCheck } from "lucide-react";
 import { requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db/client";
-import { interviewTests } from "@/lib/db/schema";
+import { emailLog, interviewTests } from "@/lib/db/schema";
+import { inviteSummary } from "@/lib/interviews/trail";
 import { tracks } from "@/content";
 import { AREAS } from "@/lib/learning/placement";
 import { CATEGORIES, judgeIntegrity, type CategoryKey } from "@/lib/interviews/rules";
@@ -28,6 +29,8 @@ export default async function InterviewsPage() {
   if (!ctx.can("interviews.manage")) redirect("/?denied=1");
   const db = await getDb();
   const rows = await Promise.all((await db.select().from(interviewTests).where(eq(interviewTests.organizationId, ctx.org.id)).orderBy(desc(interviewTests.createdAt)).limit(200)).map(settle));
+  const mails = rows.length ? await db.select().from(emailLog).where(and(eq(emailLog.kind, "interview"), eq(emailLog.organizationId, ctx.org.id), inArray(emailLog.relatedId, rows.map((r) => r.id)))) : [];
+  const trailOf = (r: (typeof rows)[number]) => inviteSummary({ candidateEmail: r.candidateEmail, firstOpenedAt: r.firstOpenedAt, startedAt: r.startedAt, completedAt: r.completedAt }, mails.filter((m) => m.relatedId === r.id));
   const used = await interviewsThisMonth(ctx.org.id);
   const limit = interviewLimit(ctx.org);
   const all = tracks().map((t) => t.slug);
@@ -103,6 +106,10 @@ export default async function InterviewsPage() {
                       <div className="faint">
                         {r.completedAt ? dateTime(r.completedAt) : r.status === "ready" && !expired ? `until ${date(r.expiresAt)}` : ""}
                       </div>
+                      {r.status === "ready" && !expired && (() => {
+                        const s = trailOf(r);
+                        return s ? <div className="small" style={{ color: s.tone === "problem" ? "var(--danger)" : undefined }}>{s.text}</div> : null;
+                      })()}
                     </td>
                     <td className="right num">
                       {r.score === null ? "—" : <strong>{r.score}%</strong>}

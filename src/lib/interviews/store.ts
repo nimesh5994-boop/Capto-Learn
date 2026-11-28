@@ -38,6 +38,17 @@ export async function findByKey(key: string): Promise<InterviewTest | null> {
   return row ? settle(row) : null;
 }
 
+/** Remembers the first time the candidate opened their link, so the firm can tell "seen" from "never opened". Only the first open is kept. */
+export async function markOpened(row: InterviewTest): Promise<void> {
+  if (row.firstOpenedAt) return;
+  try {
+    const db = await getDb();
+    await db.update(interviewTests).set({ firstOpenedAt: new Date() }).where(and(eq(interviewTests.id, row.id), sql`${interviewTests.firstOpenedAt} is null`));
+  } catch (err) {
+    console.error("[interview opened]", err instanceof Error ? err.message : err);
+  }
+}
+
 /** Closes a started test whose time is up (marking what was answered), so every reader sees the final state. */
 export async function settle(row: InterviewTest): Promise<InterviewTest> {
   if (row.status !== "started") return row;

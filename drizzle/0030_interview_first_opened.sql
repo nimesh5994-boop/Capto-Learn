@@ -1,0 +1,1 @@
+ALTER TABLE "interview_tests" ADD COLUMN "first_opened_at" timestamp with time zone;

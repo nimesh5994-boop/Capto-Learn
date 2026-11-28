@@ -451,6 +451,8 @@ export const interviewTests = pgTable(
     createdByName: text("created_by_name"),
     candidateName: text("candidate_name").notNull(),
     candidateEmail: text("candidate_email"),
+    /** When the candidate first opened their link or code page. Email "opened" events rely on a tracking pixel that many mail apps block, so this is the dependable "seen" signal. */
+    firstOpenedAt: timestamp("first_opened_at", { withTimezone: true }),
     role: text("role"),
     tracks: jsonb("tracks").$type<string[]>().notNull(),
     difficulty: text("difficulty").$type<"trainee" | "experienced" | "senior">().notNull().default("experienced"),
