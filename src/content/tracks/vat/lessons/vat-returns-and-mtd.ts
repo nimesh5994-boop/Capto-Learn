@@ -19,11 +19,11 @@ export const lesson: Lesson = {
       kind: "md",
       md: `### Making Tax Digital for VAT
 
-Since periods starting on or after **1 April 2022**, **every VAT-registered business** (whatever its turnover, including voluntary registrations) must follow Making Tax Digital (MTD) unless HMRC has accepted it's exempt (for example on grounds of age, disability, remoteness or religious belief). MTD means:
+Since periods starting on or after **1 April 2022**, **every VAT-registered business** (whatever its turnover, including voluntary registrations) must follow Making Tax Digital (MTD) unless HMRC has accepted it's exempt. HMRC must be satisfied that it isn't practical to use digital tools (for example because of disability or remote location), or that the business is in an insolvency procedure, or is run entirely by members of a religious society whose beliefs rule out electronic records. Age or unfamiliarity with software isn't enough on its own, and until HMRC agrees in writing the business must keep filing as usual. MTD means:
 
 1. **Digital records.** The business keeps its VAT records in software: its name, address, VAT number and any schemes used, and for each sale and purchase the tax point, the net value and the rate of VAT.
-2. **Digital links.** Where more than one piece of software is used (say a spreadsheet feeding bridging software), data must flow between them **digitally** (formula links, import/export, API). Retyping or copy-and-paste between programs isn't allowed.
-3. **Submission through MTD-compatible software** via HMRC's API. The old online VAT return form is closed to MTD businesses.
+2. **Digital links.** Where more than one piece of software is used (say a spreadsheet feeding bridging software), data must flow between them **digitally** (formula links, import/export, API). HMRC doesn't treat retyping, or cut-and-paste or copy-and-paste between programs, as a digital link. The rule applies to software that holds the VAT account itself: a billing or sales system that sits outside the account can be entered into it manually, although full digitisation is recommended.
+3. **Submission through MTD-compatible software** via HMRC's API (the only way to submit). The old online VAT return form is closed to MTD businesses.
 
 Agents file through their own software with the client authorised on the agent services account.`,
     },
