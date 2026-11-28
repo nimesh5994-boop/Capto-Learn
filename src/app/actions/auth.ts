@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import * as z from "zod";
 import { getDb } from "@/lib/db/client";
 import { firmInvitations, invitations, joinRequests, organizations, passwordResets, users } from "@/lib/db/schema";
@@ -107,7 +107,7 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
       fromName: "Capto Learn",
       log: { kind: "welcome", organizationId: created.orgId, relatedId: created.userId },
     });
-  await createSession({ userId: created.userId, organizationId: created.orgId });
+  await createSession({ userId: created.userId, organizationId: created.orgId, version: 0 });
   redirect(firmInvite ? "/" : "/platform");
 }
 
@@ -129,7 +129,7 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   if (user.status !== "active") return { error: "This account has been deactivated. Ask an admin in your firm to restore access." };
   await clearLimit(accountKey);
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
-  await createSession({ userId: user.id, organizationId: user.organizationId });
+  await createSession({ userId: user.id, organizationId: user.organizationId, version: user.sessionVersion });
   redirect("/");
 }
 
@@ -173,7 +173,7 @@ export async function acceptInvitation(_: FormState, formData: FormData): Promis
   if (!userId) return { error: "This invitation was already used." };
 
   await audit({ organizationId: invite.organizationId, userId, name: parsed.data.name }, "team.joined", `${parsed.data.name} <${invite.email}> accepted their invitation`);
-  await createSession({ userId, organizationId: invite.organizationId });
+  await createSession({ userId, organizationId: invite.organizationId, version: 0 });
   redirect("/");
 }
 
@@ -219,9 +219,14 @@ export async function resetPassword(_: FormState, formData: FormData): Promise<F
   if (!reset) return { error: "This reset link has expired or was already used. Request a new one." };
   if (reset.u.status !== "active") return { error: "This account has been deactivated." };
   await db.update(passwordResets).set({ usedAt: new Date() }).where(eq(passwordResets.id, reset.r.id));
-  await db.update(users).set({ passwordHash: await hashPassword(parsed.data.password) }).where(eq(users.id, reset.u.id));
+  // Raising the session version signs out every other device, which is the point of resetting a password that may have been exposed.
+  const [updated] = await db
+    .update(users)
+    .set({ passwordHash: await hashPassword(parsed.data.password), sessionVersion: sql`${users.sessionVersion} + 1` })
+    .where(eq(users.id, reset.u.id))
+    .returning({ sessionVersion: users.sessionVersion });
   await audit({ organizationId: reset.u.organizationId, userId: reset.u.id, name: reset.u.name }, "user.password_reset", `${reset.u.name} reset their password`);
-  await createSession({ userId: reset.u.id, organizationId: reset.u.organizationId });
+  await createSession({ userId: reset.u.id, organizationId: reset.u.organizationId, version: updated.sessionVersion });
   redirect("/");
 }
 
@@ -260,7 +265,7 @@ export async function joinFirm(_: FormState, formData: FormData): Promise<FormSt
     const role = (JOIN_ROLES as readonly string[]).includes(org.joinRole) ? (org.joinRole as (typeof JOIN_ROLES)[number]) : "staff";
     const [u] = await db.insert(users).values({ organizationId: org.id, email: parsed.data.email, name: parsed.data.name, passwordHash, role, lastLoginAt: new Date(), ...termsNow() }).returning({ id: users.id });
     await audit({ organizationId: org.id, userId: u.id, name: parsed.data.name }, "team.joined", `${parsed.data.name} <${parsed.data.email}> joined via the join link`);
-    await createSession({ userId: u.id, organizationId: org.id });
+    await createSession({ userId: u.id, organizationId: org.id, version: 0 });
     redirect("/");
   }
 

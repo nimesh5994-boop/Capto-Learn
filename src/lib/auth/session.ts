@@ -14,20 +14,27 @@ function key() {
 export interface SessionPayload {
   userId: string;
   organizationId: string;
+  /** The user's sessionVersion when this session began; a session is only valid while it still matches. */
+  version: number;
 }
 
 export async function decrypt(token: string | undefined): Promise<SessionPayload | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
-    return { userId: String(payload.userId), organizationId: String(payload.organizationId) };
+    // Sessions issued before versions existed have no "v" and count as version 0.
+    return { userId: String(payload.userId), organizationId: String(payload.organizationId), version: Number.isInteger(payload.v) ? (payload.v as number) : 0 };
   } catch {
     return null;
   }
 }
 
 export async function createSession(payload: SessionPayload): Promise<void> {
-  const token = await new SignJWT({ ...payload }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(`${SESSION_DAYS}d`).sign(key());
+  const token = await new SignJWT({ userId: payload.userId, organizationId: payload.organizationId, v: payload.version })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_DAYS}d`)
+    .sign(key());
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

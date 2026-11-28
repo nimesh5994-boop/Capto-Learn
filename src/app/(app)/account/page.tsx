@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/auth/dal";
-import { changeMyPassword, saveMyDigest, updateMyProfile } from "@/app/actions/team";
+import { changeMyPassword, saveMyDigest, signOutOtherDevices, updateMyProfile } from "@/app/actions/team";
 import { tracks } from "@/content";
 import { SettingsForm } from "@/components/SettingsForm";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -69,6 +69,10 @@ export default async function AccountPage() {
             <input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" required />
           </div>
         </div>
+      </SettingsForm>
+
+      <SettingsForm action={signOutOtherDevices} title="Signed-in devices" description="Signed in somewhere you no longer use, or on a shared computer? This ends every other session. This device stays signed in. Changing your password does the same." submitLabel="Sign out other devices">
+        <span className="small muted">You can use this at any time without changing your password.</span>
       </SettingsForm>
 
       <SettingsForm

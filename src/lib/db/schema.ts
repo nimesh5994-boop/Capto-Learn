@@ -56,6 +56,8 @@ export const users = pgTable("users", {
   /** Professional qualifications, e.g. "CTA, ACA" — shown when this person signs off content. */
   qualifications: text("qualifications"),
   passwordHash: text("password_hash").notNull(),
+  /** Carried in the session token; raising it (password change or reset, "sign out other devices") ends every older session. */
+  sessionVersion: integer("session_version").notNull().default(0),
   role: text("role").$type<Role>().notNull().default("staff"),
   /** When set, this custom role's permissions replace the built-in role's. */
   customRoleId: uuid("custom_role_id").references(() => customRoles.id, { onDelete: "set null" }),

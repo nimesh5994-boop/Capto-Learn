@@ -11,6 +11,7 @@ import { AccessError, authorize, type AuthContext } from "@/lib/auth/dal";
 import { assertSeatAvailable } from "@/lib/entitlements";
 import { actorOf, audit } from "@/lib/audit";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { createSession } from "@/lib/auth/session";
 import { newToken } from "@/lib/tokens";
 import { emailConfigured, sendBuiltEmail } from "@/lib/email";
 import { joinRequestDecisionEmail, passwordResetEmail, teamInviteEmail } from "@/lib/emailContent";
@@ -356,9 +357,34 @@ export async function changeMyPassword(_: FormState, formData: FormData): Promis
     if (!parsed.success) return { error: parsed.error.issues[0]?.message };
     if (!(await verifyPassword(parsed.data.currentPassword, ctx.user.passwordHash))) return { error: "Your current password is incorrect." };
     const db = await getDb();
-    await db.update(users).set({ passwordHash: await hashPassword(parsed.data.newPassword) }).where(eq(users.id, ctx.user.id));
-    await audit(actorOf(ctx), "user.password_changed", `${ctx.user.name} changed their password`);
-    return { success: "Password changed." };
+    // Other devices are signed out; this one gets a fresh session so the person changing their password isn't thrown out.
+    const [updated] = await db
+      .update(users)
+      .set({ passwordHash: await hashPassword(parsed.data.newPassword), sessionVersion: sql`${users.sessionVersion} + 1` })
+      .where(eq(users.id, ctx.user.id))
+      .returning({ sessionVersion: users.sessionVersion });
+    await createSession({ userId: ctx.user.id, organizationId: ctx.org.id, version: updated.sessionVersion });
+    await audit(actorOf(ctx), "user.password_changed", `${ctx.user.name} changed their password and signed out other devices`);
+    return { success: "Password changed. Any other devices have been signed out." };
+  } catch (err) {
+    if (err instanceof AccessError) return { error: err.message };
+    throw err;
+  }
+}
+
+/** "Sign out other devices": ends every session except the one making the request. */
+export async function signOutOtherDevices(): Promise<FormState> {
+  try {
+    const ctx = await authorize(null);
+    const db = await getDb();
+    const [updated] = await db
+      .update(users)
+      .set({ sessionVersion: sql`${users.sessionVersion} + 1` })
+      .where(eq(users.id, ctx.user.id))
+      .returning({ sessionVersion: users.sessionVersion });
+    await createSession({ userId: ctx.user.id, organizationId: ctx.org.id, version: updated.sessionVersion });
+    await audit(actorOf(ctx), "user.sessions_ended", `${ctx.user.name} signed out their other devices`);
+    return { success: "Signed out everywhere else. This device stays signed in." };
   } catch (err) {
     if (err instanceof AccessError) return { error: err.message };
     throw err;

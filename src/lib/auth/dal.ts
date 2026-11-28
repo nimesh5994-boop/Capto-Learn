@@ -47,6 +47,8 @@ export const getCurrentUser = cache(async (): Promise<AuthContext | null> => {
     .leftJoin(customRoles, eq(customRoles.id, users.customRoleId))
     .where(eq(users.id, session.userId));
   if (!row || row.user.organizationId !== session.organizationId || row.user.status !== "active") return null;
+  // A password change or "sign out other devices" raised the user's version, which ends every older session.
+  if (row.user.sessionVersion !== session.version) return null;
 
   // Custom roles only apply while the firm's plan includes them; otherwise fall back to the base role.
   const customRole = row.customRole && orgHasFeature(row.org, "customRoles") ? row.customRole : null;
