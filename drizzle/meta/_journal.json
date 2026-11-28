@@ -232,6 +232,13 @@
       "when": 1795849055976,
       "tag": "0032_totp_app",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795849769595,
+      "tag": "0033_totp_app_only",
+      "breakpoints": true
     }
   ]
 }

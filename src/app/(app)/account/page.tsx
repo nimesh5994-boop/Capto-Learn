@@ -98,7 +98,7 @@ export default async function AccountPage() {
         {!twoFactorActive() && <p className="small muted" style={{ margin: 0 }}>Email sending isn&apos;t switched on for this site yet, so codes aren&apos;t being asked for.</p>}
       </SettingsForm>
 
-      <AuthenticatorCard enabled={!!user.totpEnabledAt} backupLeft={backupLeft} />
+      <AuthenticatorCard enabled={!!user.totpEnabledAt} backupLeft={backupLeft} appOnly={user.totpAppOnly} />
 
       <SettingsForm action={signOutOtherDevices} title="Signed-in devices" description="Signed in somewhere you no longer use, or on a shared computer? This ends every other session. This device stays signed in. Changing your password does the same." submitLabel="Sign out other devices">
         <span className="small muted">You can use this at any time without changing your password.</span>

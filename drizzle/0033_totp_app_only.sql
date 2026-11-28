@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "totp_app_only" boolean DEFAULT false NOT NULL;

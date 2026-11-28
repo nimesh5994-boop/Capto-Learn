@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/AuthShell";
 import { CaptoLogo } from "@/components/CaptoLogo";
-import { currentChallenge } from "@/lib/auth/twoFactor";
+import { currentChallenge, isAppOnly } from "@/lib/auth/twoFactor";
 import { challengeState, CODE_MINUTES, maskEmail } from "@/lib/auth/twoFactorRules";
 import styles from "../../auth.module.css";
 import { VerifyForm } from "./VerifyForm";
@@ -33,7 +33,7 @@ export default async function VerifyPage() {
           )}
         </div>
         {dev && cur.c.method === "email" && <p className="small muted">Development: email isn&apos;t configured, so the code is printed in the server console.</p>}
-        <VerifyForm key={cur.c.method} method={cur.c.method} />
+        <VerifyForm key={cur.c.method} method={cur.c.method} emailFallback={!isAppOnly(cur.u)} />
       </div>
     </AuthShell>
   );

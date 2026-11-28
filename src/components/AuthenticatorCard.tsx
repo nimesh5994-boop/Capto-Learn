@@ -3,12 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, ShieldCheck } from "lucide-react";
-import { confirmAuthenticatorSetup, disableAuthenticator, regenerateBackupCodes, startAuthenticatorSetup } from "@/app/actions/mfa";
+import { confirmAuthenticatorSetup, disableAuthenticator, regenerateBackupCodes, setAuthenticatorAppOnly, startAuthenticatorSetup } from "@/app/actions/mfa";
 
-type Step = "idle" | "password" | "scan" | "codes" | "renew" | "remove";
+type Step = "idle" | "password" | "scan" | "codes" | "renew" | "remove" | "apponly";
 
-/** My account: set up, renew backup codes for, or remove an authenticator app. Email codes stay as the fallback. */
-export function AuthenticatorCard({ enabled, backupLeft }: { enabled: boolean; backupLeft: number }) {
+/** My account: set up, renew backup codes for, or remove an authenticator app. Email codes stay as the fallback unless "app only" is on. */
+export function AuthenticatorCard({ enabled, backupLeft, appOnly }: { enabled: boolean; backupLeft: number; appOnly: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("idle");
   const [pending, start] = useTransition();
@@ -56,6 +56,14 @@ export function AuthenticatorCard({ enabled, backupLeft }: { enabled: boolean; b
       setBackup(r.backupCodes);
       setPassword("");
       setStep("codes");
+    });
+  const toggleAppOnly = () =>
+    start(async () => {
+      setError(null);
+      const r = await setAuthenticatorAppOnly(password, !appOnly);
+      if (!r.ok) return fail(r.error);
+      reset();
+      router.refresh();
     });
   const remove = () =>
     start(async () => {
@@ -107,7 +115,20 @@ export function AuthenticatorCard({ enabled, backupLeft }: { enabled: boolean; b
           <p className="small" style={{ margin: 0 }}>
             Backup codes left: <strong>{backupLeft}</strong> of 8.{backupLeft <= 2 && " Make a new set soon."}
           </p>
+          <p className="small" style={{ margin: 0 }}>
+            {appOnly ? (
+              <>
+                <strong>App only is on.</strong> Emailed codes are switched off for your account, and a password reset needs a code from the app or a backup code. Keep your backup codes safe: they are
+                your way in if you lose your phone.
+              </>
+            ) : (
+              <>If you can&apos;t scan or use the app, you can ask for an emailed code instead. Switch on &ldquo;app only&rdquo; to turn that off for a stronger account.</>
+            )}
+          </p>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-sm" onClick={() => setStep("apponly")}>
+              {appOnly ? "Allow emailed codes again" : "Switch on app only"}
+            </button>
             <button type="button" className="btn btn-sm" onClick={() => setStep("renew")}>
               Make new backup codes
             </button>
@@ -118,13 +139,14 @@ export function AuthenticatorCard({ enabled, backupLeft }: { enabled: boolean; b
         </>
       )}
 
-      {(step === "password" || step === "renew" || step === "remove") && (
+      {(step === "password" || step === "renew" || step === "remove" || step === "apponly") && (
         <form
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             if (step === "password") begin();
             else if (step === "renew") renew();
+            else if (step === "apponly") toggleAppOnly();
             else remove();
           }}
         >
@@ -135,12 +157,15 @@ export function AuthenticatorCard({ enabled, backupLeft }: { enabled: boolean; b
           {step === "remove" && (
             <div>
               <label htmlFor="mfa-remove-code">A code from your app, or a backup code</label>
-              <input id="mfa-remove-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" maxLength={12} required />
+              <input id="mfa-remove-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" maxLength={12} />
+              <p className="small muted" style={{ margin: "6px 0 0" }}>
+                Leave this empty only if a Capto admin has paused your sign-in code because you lost your phone.
+              </p>
             </div>
           )}
           <div className="row" style={{ gap: 8 }}>
             <button className="btn btn-primary" disabled={pending}>
-              {pending ? "Checking…" : step === "password" ? "Continue" : step === "renew" ? "Make new codes" : "Remove app"}
+              {pending ? "Checking…" : step === "password" ? "Continue" : step === "renew" ? "Make new codes" : step === "apponly" ? (appOnly ? "Allow emailed codes" : "Switch on app only") : "Remove app"}
             </button>
             <button type="button" className="btn" onClick={reset}>
               Cancel

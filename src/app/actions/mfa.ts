@@ -87,22 +87,43 @@ export async function disableAuthenticator(password: string, code: string): Prom
     const bad = await passwordOk(ctx, password);
     if (bad) return { ok: false, error: bad };
     const db = await getDb();
-    let proven = false;
-    if (looksLikeBackupCode(code) && !/^\d{6}$/.test(code.replace(/\s/g, ""))) {
+    // While a super admin's break-glass pause is on (the person lost their phone and backup codes), the password alone is enough to remove the app.
+    let proven = !!ctx.user.twoFactorBypassUntil && ctx.user.twoFactorBypassUntil.getTime() > Date.now();
+    if (!proven && looksLikeBackupCode(code) && !/^\d{6}$/.test(code.replace(/\s/g, ""))) {
       const [spent] = await db
         .update(totpBackupCodes)
         .set({ usedAt: new Date() })
         .where(and(eq(totpBackupCodes.userId, ctx.user.id), eq(totpBackupCodes.codeHash, hashBackupCode(code)), isNull(totpBackupCodes.usedAt)))
         .returning({ id: totpBackupCodes.id });
       proven = !!spent;
-    } else {
+    } else if (!proven) {
       const secret = openSecret(ctx.user.totpSecret);
       proven = !!secret && verifyTotp(secret, code, new Date(), ctx.user.totpLastStep) !== null;
     }
     if (!proven) return { ok: false, error: "That code isn't right." };
-    await db.update(users).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null }).where(eq(users.id, ctx.user.id));
+    await db.update(users).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, totpAppOnly: false }).where(eq(users.id, ctx.user.id));
     await db.delete(totpBackupCodes).where(eq(totpBackupCodes.userId, ctx.user.id));
     await audit(actorOf(ctx), "user.authenticator_off", `${ctx.user.name} removed their authenticator app`);
+    return { ok: true };
+  });
+}
+
+/**
+ * "App only": turn off the emailed-code fallback (and require an app or backup code on a password reset). Needs the password,
+ * and at least one unused backup code so the person can't lock themselves out the moment it's switched on.
+ */
+export async function setAuthenticatorAppOnly(password: string, on: boolean): Promise<MfaResult> {
+  return guard<object>(async (ctx) => {
+    if (!ctx.user.totpEnabledAt) return { ok: false, error: "Set up an authenticator app first." };
+    const bad = await passwordOk(ctx, password);
+    if (bad) return { ok: false, error: bad };
+    const db = await getDb();
+    if (on) {
+      const unused = await db.select({ id: totpBackupCodes.id }).from(totpBackupCodes).where(and(eq(totpBackupCodes.userId, ctx.user.id), isNull(totpBackupCodes.usedAt))).limit(1);
+      if (!unused.length) return { ok: false, error: "Make new backup codes first. Without the email fallback you'd have no way in if you lost your phone." };
+    }
+    await db.update(users).set({ totpAppOnly: on }).where(eq(users.id, ctx.user.id));
+    await audit(actorOf(ctx), on ? "user.app_only_on" : "user.app_only_off", `${ctx.user.name} turned "authenticator app only" ${on ? "on" : "off"}`);
     return { ok: true };
   });
 }

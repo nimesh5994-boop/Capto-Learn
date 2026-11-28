@@ -17,7 +17,11 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
           <h1>Choose a new password</h1>
         </div>
         {token ? (
-          <AuthForm action={resetPassword} submitLabel="Save password and sign in" hidden={{ token }} fields={[{ name: "password", label: "New password (10+ characters)", type: "password", autoComplete: "new-password" }]} />
+          <AuthForm action={resetPassword} submitLabel="Save password and sign in" hidden={{ token }} fields={[
+              { name: "password", label: "New password (10+ characters)", type: "password", autoComplete: "new-password" },
+              { name: "code", label: "Authenticator code (only if your account is app only)", autoComplete: "one-time-code", optional: true, hint: "If you set your account to authenticator app only, enter a 6-digit code from the app or a backup code. Otherwise leave this empty." },
+            ]}
+          />
         ) : (
           <p className="muted">
             This link is incomplete. <Link href="/forgot-password">Request a new reset link</Link>.

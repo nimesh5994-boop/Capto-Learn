@@ -67,6 +67,8 @@ export const users = pgTable("users", {
   totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
   /** The last 30-second step accepted, so the same app code can't be used twice. */
   totpLastStep: integer("totp_last_step"),
+  /** "App only": with the authenticator app on, no emailed-code fallback, and a password reset needs an app or backup code too. */
+  totpAppOnly: boolean("totp_app_only").notNull().default(false),
   role: text("role").$type<Role>().notNull().default("staff"),
   /** When set, this custom role's permissions replace the built-in role's. */
   customRoleId: uuid("custom_role_id").references(() => customRoles.id, { onDelete: "set null" }),

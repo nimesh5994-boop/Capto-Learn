@@ -38,6 +38,9 @@ export function secondFactorFor(user: User): Method | null {
     : null;
 }
 
+/** Whether this account is locked to its authenticator app: no emailed codes, and a password reset also needs an app or backup code. A break-glass pause lifts it. */
+export const isAppOnly = (user: User): boolean => !!user.totpEnabledAt && !!user.totpSecret && user.totpAppOnly && !bypassed(user);
+
 async function emailCode(user: User, code: string): Promise<boolean> {
   if (!emailConfigured()) {
     // Development only (twoFactorActive is false in production without email).
@@ -118,6 +121,24 @@ async function backupCodeAccepted(userId: string, typed: string): Promise<boolea
   return !!claimed;
 }
 
+/**
+ * Proves someone holds the authenticator app (an app code, or an unused backup code) outside the sign-in screen: used by a
+ * password reset on an app-only account. The code is spent. Wrong tries are limited per person.
+ */
+export async function proveAppOrBackup(u: User, raw: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const key = `proof:u:${u.id}`;
+  const wait = await blockedFor(key, LIMITS.mfaPassword);
+  if (wait) return { ok: false, error: `Too many wrong codes. ${waitText(wait)}` };
+  const typed = raw.trim();
+  const code = typed.replace(/\s/g, "");
+  const ok = CODE_PATTERN.test(code) ? await appCodeAccepted(u, code) : looksLikeBackupCode(typed) ? await backupCodeAccepted(u.id, typed) : false;
+  if (!ok) {
+    await recordFailure(key, LIMITS.mfaPassword.windowSec);
+    return { ok: false, error: "That code isn't right. Enter a 6-digit code from your authenticator app, or a backup code." };
+  }
+  return { ok: true };
+}
+
 export async function checkCode(rawCode: string): Promise<VerifyResult> {
   const cur = await currentChallenge();
   if (!cur) return { ok: false, error: START_AGAIN, restart: true };
@@ -188,6 +209,7 @@ export async function switchToEmail(): Promise<StepResult & { notice?: string }>
   if (!cur) return { ok: false, error: START_AGAIN };
   const { c, u } = cur;
   if (c.method !== "totp") return { ok: false, error: "This sign-in already uses an emailed code." };
+  if (isAppOnly(u)) return { ok: false, error: "Your account is set to authenticator app only. Use a code from the app, or a backup code." };
   if (!twoFactorActive()) return { ok: false, error: "Emailed codes aren't available on this site. Use one of your backup codes." };
   if (challengeState(c, new Date()) !== "open") return { ok: false, error: START_AGAIN };
   const wait = resendWait(c, new Date());

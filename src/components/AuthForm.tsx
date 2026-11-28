@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import type { FormState } from "@/app/actions/auth";
 
-type Field = { name: string; label: string; type?: string; autoComplete?: string; defaultValue?: string; readOnly?: boolean };
+type Field = { name: string; label: string; type?: string; autoComplete?: string; defaultValue?: string; readOnly?: boolean; optional?: boolean; hint?: string };
 
 export function AuthForm({ action, fields, submitLabel, hidden = {}, consent = false }: { action: (s: FormState, f: FormData) => Promise<FormState>; fields: Field[]; submitLabel: string; hidden?: Record<string, string>; consent?: boolean }) {
   const [state, formAction, pending] = useActionState(action, undefined);
@@ -26,7 +26,12 @@ export function AuthForm({ action, fields, submitLabel, hidden = {}, consent = f
       {fields.map((f) => (
         <div key={f.name}>
           <label htmlFor={f.name}>{f.label}</label>
-          <input id={f.name} name={f.name} type={f.type ?? "text"} autoComplete={f.autoComplete} defaultValue={f.defaultValue} readOnly={f.readOnly} required />
+          <input id={f.name} name={f.name} type={f.type ?? "text"} autoComplete={f.autoComplete} defaultValue={f.defaultValue} readOnly={f.readOnly} required={!f.optional} />
+          {f.hint && (
+            <p className="small muted" style={{ margin: "6px 0 0" }}>
+              {f.hint}
+            </p>
+          )}
         </div>
       ))}
       {consent && (

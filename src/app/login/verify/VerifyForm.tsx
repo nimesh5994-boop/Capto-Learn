@@ -11,7 +11,7 @@ type Message = { kind: "error" | "success"; text: string } | null;
  * The code box for the second step of sign-in. `method` is what this sign-in is waiting for: the authenticator app
  * (with a way to ask for an emailed code instead), or an emailed code (with a way to send a new one).
  */
-export function VerifyForm({ method }: { method: "totp" | "email" }) {
+export function VerifyForm({ method, emailFallback = true }: { method: "totp" | "email"; emailFallback?: boolean }) {
   const router = useRouter();
   const [message, setMessage] = useState<Message>(null);
   const [pending, start] = useTransition();
@@ -44,7 +44,9 @@ export function VerifyForm({ method }: { method: "totp" | "email" }) {
         </button>
       </form>
       <div className={styles.foot} style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        {method === "totp" ? (
+        {method === "totp" && !emailFallback ? (
+          <span className="small muted">Your account uses the authenticator app only.</span>
+        ) : method === "totp" ? (
           <button
             type="button"
             className="btn btn-sm"

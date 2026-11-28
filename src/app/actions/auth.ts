@@ -10,7 +10,7 @@ import { assertSeatAvailable } from "@/lib/entitlements";
 import { domainAllowed, JOIN_ROLES } from "@/lib/teamRules";
 import { hashPassword, verifyPasswordOrDummy } from "@/lib/auth/password";
 import { clearPendingChallenge, createSession, deleteSession } from "@/lib/auth/session";
-import { beginChallenge, checkCode, resendCode, secondFactorFor, switchToEmail } from "@/lib/auth/twoFactor";
+import { beginChallenge, checkCode, isAppOnly, proveAppOrBackup, resendCode, secondFactorFor, switchToEmail } from "@/lib/auth/twoFactor";
 import { TRIAL_DAYS, planOf } from "@/lib/plans";
 import { isPlatformAdminEmail } from "@/lib/auth/dal";
 import { isPlatformRole } from "@/lib/rbac";
@@ -264,6 +264,12 @@ export async function resetPassword(_: FormState, formData: FormData): Promise<F
     .where(and(eq(passwordResets.tokenHash, hashToken(parsed.data.token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())));
   if (!reset) return { error: "This reset link has expired or was already used. Request a new one." };
   if (reset.u.status !== "active") return { error: "This account has been deactivated." };
+  // An account locked to its authenticator app can't be taken over with just the emailed link: it needs an app or backup code too
+  // (checked before the link is used up, so a wrong code doesn't burn it).
+  if (isAppOnly(reset.u)) {
+    const proof = await proveAppOrBackup(reset.u, String(formData.get("code") ?? ""));
+    if (!proof.ok) return { error: proof.error };
+  }
   await db.update(passwordResets).set({ usedAt: new Date() }).where(eq(passwordResets.id, reset.r.id));
   // Raising the session version signs out every other device, which is the point of resetting a password that may have been exposed.
   const [updated] = await db
