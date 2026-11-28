@@ -8,6 +8,7 @@ import { outcomeOf } from "@/lib/interviews/outcome";
 import { emptyAnswers, pickTask, PRACTICAL_KINDS, type PracticalKind } from "@/lib/interviews/practical";
 import { PRACTICAL_TASKS, taskById } from "@/lib/interviews/practicalTasks";
 import { BREAK_MS, candidateView, findByKey, nextQuestion } from "@/lib/interviews/store";
+import { blockedFor, clientIp, LIMITS, recordFailure, waitText } from "@/lib/security/rateLimit";
 import { PracticalIntro } from "./PracticalIntro";
 import { PracticalRunner } from "./PracticalRunner";
 import { renderInline, renderMarkdown } from "@/lib/markdown";
@@ -27,7 +28,13 @@ const MESSAGES = {
 
 export default async function InterviewPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  const row = await findByKey(decodeURIComponent(key));
+  const plainKey = decodeURIComponent(key);
+  // The typed-in code is short enough to guess, so wrong ones are counted per visitor; the long link token isn't guessable.
+  const isCode = /^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(plainKey);
+  const codeKey = isCode ? `iv:ip:${await clientIp()}` : null;
+  const wait = codeKey ? await blockedFor(codeKey, LIMITS.interviewCodeIp) : 0;
+  const row = wait ? null : await findByKey(plainKey);
+  if (codeKey && !wait && !row) await recordFailure(codeKey, LIMITS.interviewCodeIp.windowSec);
   const view = await candidateView(row);
   const db = await getDb();
   const org = row ? (await db.select({ name: organizations.name, logo: organizations.logoDataUrl, colour: organizations.brandColor }).from(organizations).where(eq(organizations.id, row.organizationId)))[0] : null;
@@ -48,7 +55,7 @@ export default async function InterviewPage({ params }: { params: Promise<{ key:
   );
 
   if (!row || view === "invalid" || view === "expired" || view === "revoked" || view === "other-device") {
-    const m = MESSAGES[view === "intro" || view === "test" || view === "done" ? "invalid" : view];
+    const m = wait ? { title: "Too many attempts", text: `Several codes in a row weren't recognised. ${waitText(wait)}` } : MESSAGES[view === "intro" || view === "test" || view === "done" ? "invalid" : view];
     return frame(
       <div className={`card ${styles.panel} ${styles.center}`}>
         <ShieldAlert size={30} className={styles.iconMuted} />

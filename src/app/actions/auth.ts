@@ -14,6 +14,7 @@ import { isPlatformAdminEmail } from "@/lib/auth/dal";
 import { isPlatformRole } from "@/lib/rbac";
 import { INVITE_ONLY_MESSAGE } from "@/lib/messages";
 import { audit } from "@/lib/audit";
+import { blockedFor, clearLimit, clientIp, LIMITS, recordFailure, waitText } from "@/lib/security/rateLimit";
 import { hashToken, newToken } from "@/lib/tokens";
 import { emailConfigured, sendBuiltEmail } from "@/lib/email";
 import { joinRequestAdminEmail, joinRequestReceivedEmail, passwordResetEmail, welcomeEmail } from "@/lib/emailContent";
@@ -115,11 +116,18 @@ const LoginSchema = z.object({ email: z.string().trim().toLowerCase(), password:
 export async function login(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = LoginSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Enter your email and password." };
+  const accountKey = `login:e:${parsed.data.email}`;
+  const ipKey = `login:ip:${await clientIp()}`;
+  const wait = Math.max(await blockedFor(accountKey, LIMITS.loginAccount), await blockedFor(ipKey, LIMITS.loginIp));
+  if (wait) return { error: `Too many sign-in attempts. ${waitText(wait)} If you've forgotten your password, use "Forgot your password?".` };
   const db = await getDb();
   const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email));
-  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash)))
+  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+    await Promise.all([recordFailure(accountKey, LIMITS.loginAccount.windowSec), recordFailure(ipKey, LIMITS.loginIp.windowSec)]);
     return { error: "Incorrect email or password. New here? Capto Learn is invitation-only — use the link from your invitation email to set up your account." };
+  }
   if (user.status !== "active") return { error: "This account has been deactivated. Ask an admin in your firm to restore access." };
+  await clearLimit(accountKey);
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await createSession({ userId: user.id, organizationId: user.organizationId });
   redirect("/");
@@ -176,6 +184,11 @@ export async function requestPasswordReset(_: FormState, formData: FormData): Pr
   // Checked before the account lookup so the answer is identical whether or not the email has an account.
   if (!emailConfigured())
     return { error: "Password reset emails aren't switched on for Capto Learn yet. Ask an owner or admin in your firm to create a reset link for you from the Team page." };
+  // Every request counts, whether or not the email has an account, and a limited caller gets the same answer as anyone else.
+  const accountKey = `reset:e:${email}`;
+  const ipKey = `reset:ip:${await clientIp()}`;
+  if ((await blockedFor(accountKey, LIMITS.resetAccount)) || (await blockedFor(ipKey, LIMITS.resetIp))) return generic;
+  await Promise.all([recordFailure(accountKey, LIMITS.resetAccount.windowSec), recordFailure(ipKey, LIMITS.resetIp.windowSec)]);
   const db = await getDb();
   const [user] = await db.select().from(users).where(and(eq(users.email, email), eq(users.status, "active")));
   if (!user) return generic;
@@ -227,6 +240,10 @@ export async function joinFirm(_: FormState, formData: FormData): Promise<FormSt
   const parsed = JoinSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   if (!acceptedTerms(formData)) return { error: TERMS_REQUIRED_MESSAGE };
+  const joinKey = `join:ip:${await clientIp()}`;
+  const wait = await blockedFor(joinKey, LIMITS.joinIp);
+  if (wait) return { error: `Too many attempts. ${waitText(wait)}` };
+  await recordFailure(joinKey, LIMITS.joinIp.windowSec);
   const db = await getDb();
   const [org] = await db.select().from(organizations).where(and(eq(organizations.joinCode, parsed.data.code.toUpperCase()), eq(organizations.joinEnabled, true)));
   if (!org || org.status !== "active") return { error: "This join link isn't active. Ask your firm for a new one." };

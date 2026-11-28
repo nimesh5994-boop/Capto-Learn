@@ -126,6 +126,16 @@ export const firmInvitations = pgTable("firm_invitations", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Fixed-window attempt counters for the abuse limits in lib/security/rateLimit (sign-in, password reset, join links,
+ * interview codes). One row per key, e.g. "login:e:someone@firm.com"; the window restarts when it has run out.
+ */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const passwordResets = pgTable("password_resets", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
