@@ -12,7 +12,7 @@ export const lesson: Lesson = {
     "Work out a client's qualifying income and their MTD start date",
     "Identify clients who are exempt, automatically or on application",
     "Explain digital records, quarterly updates, their deadlines and the end-of-year tax return",
-    "Apply the late submission points regime and the 2026/27 easement for quarterly updates",
+    "Apply the late submission points regime and the first-year easement for quarterly updates",
   ],
   body: [
     {
@@ -42,7 +42,7 @@ Payment dates don't change: 31 January and 31 July payments on account, and the 
 - turnover from all sole trades combined,
 - gross rents from UK property and, if the client was UK resident in the relevant year, overseas property, including the client's **share** of jointly owned property income.
 
-It **doesn't** include employment income, **a share of partnership profits**, dividends, interest, pensions, or transition profits from basis period reform.
+It **doesn't** include employment income, **a share of partnership profits**, dividends, interest, pensions, transition profits from basis period reform, income covered by qualifying care relief, one-off UK land transactions, or income from REITs and PAIFs. Claiming averaging relief doesn't change qualifying income.
 
 Example: rents of £25,000 plus self-employed turnover of £27,000 gives qualifying income of **£52,000**, even if the combined profit is only £15,000.`,
     },
@@ -53,7 +53,8 @@ Example: rents of £25,000 plus self-employed turnover of £27,000 gives qualify
 **Automatic** (no application needed), including:
 - qualifying income of £20,000 or less,
 - no National Insurance number before the start of the tax year,
-- trustees (SA900) and personal representatives,
+- trustees (SA900), personal representatives and non-resident companies (SA700),
+- Lloyd's members (SA103L) on their 2024/25 return,
 - people unable to deal with HMRC who have a power of attorney or deputy in place (declared on the 2024/25 return),
 - for 2026/27 only, people who claimed certain reliefs or used certain pages on their 2024/25 return, such as foster carers claiming qualifying care relief, those using averaging relief, or those filing the trust and estate pages (SA107) or residence pages (SA109). From 2027/28 they must join if their qualifying income is over the threshold. Some other groups (for example ministers of religion, or those claiming married couple's or blind person's allowance) are exempt beyond April 2027 with no date set yet. Check HMRC's exemption guidance for the current list.
 
@@ -84,9 +85,9 @@ Every business and property income source needs its own updates. A sole trader w
       kind: "callout",
       tone: "warning",
       title: "Penalties under MTD",
-      md: `MTD clients move onto the **points-based** late submission regime: **one point** for each missed deadline (quarterly updates and the tax return), and a **£200 penalty** once they reach **4 points**, with another £200 for each further missed deadline. HMRC has said it **won't** charge penalties for late **quarterly updates** in 2026/27. Updates must still be sent before the tax return can be filed, and the return itself is penalised normally.
+      md: `MTD clients move onto the **points-based** late submission regime: **one point** for each missed deadline (quarterly updates and the tax return), and a **£200 penalty** once they reach **4 points**, with another £200 for each further missed deadline. There are **no points for late quarterly updates in a client's first MTD tax year**: 2026/27 for clients who started in April 2026, and 2027/28 for those starting in April 2027. Points for missed quarterly updates begin after that first year, so a client who started in April 2026 can first collect one by missing the 7 August 2027 deadline. Updates must still be sent before the tax return can be filed, and a late return does earn a point. The new penalties apply to the 2026/27 return (due 31 January 2028) for April 2026 starters; their 2025/26 return stays under the current penalties. MTD points are separate from any VAT points.
 
-Late payment penalties follow the VAT-style regime: 3% of tax unpaid at day 15, another 3% at day 30, and 10% a year from day 31. In the client's **first year** of the new penalties, there's no penalty if the tax is paid within 30 days (this 30-day period is given only once). HMRC's guidance says the percentages rise to 4% and 4% for 2027/28, and that from April 2027 the new penalties will apply to everyone who files a personal Self Assessment return, not just MTD users.`,
+Late payment penalties are based on how late the payment is: nothing up to 15 days, 3% of the tax unpaid at day 15 for 16 to 30 days late, and a further 3% at day 30 plus 10% a year (charged daily, for up to two years) from day 31. In the client's **first year** of the new penalties there's no penalty if the tax is paid, or a payment plan agreed, within 30 days (this 30-day period is given only once). Payments on account aren't covered by these penalties. HMRC's guidance says the percentages rise to 4% and 4% for 2027/28. From April 2027 the new penalties also apply to people who are exempt from MTD, but with a lower threshold of 2 points.`,
     },
     {
       kind: "callout",
@@ -162,10 +163,10 @@ Late payment penalties follow the VAT-style regime: 3% of tax unpaid at day 15, 
     {
       kind: "mcq",
       id: "points",
-      prompt: "An MTD client in 2027/28 misses three quarterly update deadlines and then files the tax return late. What penalties arise for late submission?",
+      prompt: "An MTD client who started in April 2026 misses three quarterly update deadlines in 2027/28 and then files the tax return late. What penalties arise for late submission?",
       options: ["None: quarterly updates are never penalised", "4 points, and a £200 penalty on reaching the threshold", "£100 for each missed deadline", "A £200 penalty for each missed quarterly update"],
       answer: 1,
-      explain: "Each missed deadline adds a point. The fourth point reaches the threshold of 4 and triggers a £200 penalty. The 2026/27 easement for quarterly updates doesn't apply in 2027/28.",
+      explain: "Each missed deadline adds a point. The fourth point reaches the threshold of 4 and triggers a £200 penalty. The easement for quarterly updates covers only the client's first MTD tax year (2026/27 for this client), so it doesn't apply in 2027/28.",
     },
   ],
   quiz: [
