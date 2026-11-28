@@ -1,13 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import * as z from "zod";
 import { getDb } from "@/lib/db/client";
 import { firmInvitations, invitations, joinRequests, organizations, passwordResets, users } from "@/lib/db/schema";
 import { assertSeatAvailable } from "@/lib/entitlements";
 import { domainAllowed, JOIN_ROLES } from "@/lib/teamRules";
-import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { hashPassword, verifyPasswordOrDummy } from "@/lib/auth/password";
 import { createSession, deleteSession } from "@/lib/auth/session";
 import { TRIAL_DAYS, planOf } from "@/lib/plans";
 import { isPlatformAdminEmail } from "@/lib/auth/dal";
@@ -122,7 +123,7 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   if (wait) return { error: `Too many sign-in attempts. ${waitText(wait)} If you've forgotten your password, use "Forgot your password?".` };
   const db = await getDb();
   const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email));
-  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+  if (!(await verifyPasswordOrDummy(parsed.data.password, user?.passwordHash)) || !user) {
     await Promise.all([recordFailure(accountKey, LIMITS.loginAccount.windowSec), recordFailure(ipKey, LIMITS.loginIp.windowSec)]);
     return { error: "Incorrect email or password. New here? Capto Learn is invitation-only — use the link from your invitation email to set up your account." };
   }
@@ -195,13 +196,17 @@ export async function requestPasswordReset(_: FormState, formData: FormData): Pr
   const { token, hash } = newToken();
   await db.insert(passwordResets).values({ userId: user.id, tokenHash: hash, expiresAt: new Date(Date.now() + 3_600_000) });
   const url = `${appUrl()}/reset-password?token=${token}`;
-  const res = await sendBuiltEmail({
-    to: user.email,
-    email: passwordResetEmail({ email: user.email, link: url, expiresText: "1 hour" }),
-    fromName: "Capto Learn",
-    log: { kind: "password_reset", organizationId: user.organizationId, relatedId: user.id },
+  // Sent after the response goes out: the email round trip is the slow part, and waiting for it only when the account
+  // exists would let response time reveal which addresses have accounts.
+  after(async () => {
+    const res = await sendBuiltEmail({
+      to: user.email,
+      email: passwordResetEmail({ email: user.email, link: url, expiresText: "1 hour" }),
+      fromName: "Capto Learn",
+      log: { kind: "password_reset", organizationId: user.organizationId, relatedId: user.id },
+    });
+    if (res.error) console.error("password reset email failed", res.error);
   });
-  if (res.error) console.error("password reset email failed", res.error);
   return generic;
 }
 
