@@ -120,6 +120,21 @@ export function passwordResetEmail(p: { email: string; link: string; expiresText
   };
 }
 
+export function signInCodeEmail(p: { name: string; code: string; minutes: number }): BuiltEmail {
+  return {
+    subject: `${p.code} is your Capto Learn sign-in code`,
+    brand: CAPTO,
+    content: {
+      heading: "Your sign-in code",
+      preheader: `Use ${p.code} to finish signing in. It expires in ${p.minutes} minutes.`,
+      paragraphs: [`Hello ${p.name.split(" ")[0]}, enter this code on the sign-in page to finish signing in to Capto Learn.`],
+      details: [["Sign-in code", p.code]],
+      note: `The code works once and expires in ${p.minutes} minutes. Never share it with anyone. Capto staff will never ask for it.`,
+      reason: "You're receiving this because someone entered your correct password on Capto Learn. If that wasn't you, change your password and the person can't get in without this code.",
+    },
+  };
+}
+
 export function welcomeEmail(p: { name: string; firmName: string; appUrl: string; trialDays: number | null }): BuiltEmail {
   const items: [string, string, string][] = [
     ["Invite your team", "Add colleagues one by one, paste a list, or switch on a join link.", "/admin/users"],

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Copy } from "lucide-react";
-import { inviteFirm, invitePlatformMember, newFirmInvitationLink, newPlatformInvitationLink, resendFirmInvite, resendPlatformInvitation, revokeFirmInvite, revokePlatformInvitation, setPlatformRole, type PlatformResult } from "@/app/actions/platform";
+import { inviteFirm, invitePlatformMember, newFirmInvitationLink, newPlatformInvitationLink, pauseSignInCode, resendFirmInvite, resendPlatformInvitation, resumeSignInCode, revokeFirmInvite, revokePlatformInvitation, setPlatformRole, type PlatformResult } from "@/app/actions/platform";
 
 function Feedback({ result }: { result: PlatformResult | null }) {
   const [copied, setCopied] = useState(false);
@@ -104,6 +104,32 @@ export function RevokeFirmInvite({ id }: { id: string }) {
     <button className="btn btn-sm btn-danger" onClick={() => setConfirm(true)}>
       Revoke
     </button>
+  );
+}
+
+/** Break-glass control under a team member: switch their emailed sign-in code off for 24 hours, or back on. */
+export function SignInCodePause({ userId, paused, untilText }: { userId: string; paused: boolean; untilText: string }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [result, setResult] = useState<PlatformResult | null>(null);
+  return (
+    <div className="stack" style={{ gap: 4, marginTop: 6 }}>
+      <button
+        type="button"
+        className="btn btn-sm"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            setResult(await (paused ? resumeSignInCode(userId) : pauseSignInCode(userId)));
+            router.refresh();
+          })
+        }
+      >
+        {paused ? "Switch sign-in code back on" : "Can't get their email? Skip sign-in code for 24 h"}
+      </button>
+      {paused && <span className="small faint">Code skipped until {untilText}</span>}
+      {result && !result.ok && <span className="small" style={{ color: "var(--danger)" }}>{result.error}</span>}
+    </div>
   );
 }
 

@@ -48,6 +48,33 @@ export async function readSession(): Promise<SessionPayload | null> {
   return decrypt((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
+/*
+ * The "code step" cookie: set after the password is correct and before the emailed code is entered. It only says which
+ * challenge this browser is answering; it doesn't sign anyone in, and it expires with the code.
+ */
+const PENDING_COOKIE = "cp_2fa";
+const PENDING_MINUTES = 10;
+
+export async function setPendingChallenge(challengeId: string): Promise<void> {
+  const token = await new SignJWT({ c: challengeId, purpose: "2fa" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(`${PENDING_MINUTES}m`).sign(key());
+  (await cookies()).set(PENDING_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", expires: new Date(Date.now() + PENDING_MINUTES * 60_000) });
+}
+
+export async function readPendingChallenge(): Promise<string | null> {
+  const token = (await cookies()).get(PENDING_COOKIE)?.value;
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    return payload.purpose === "2fa" && typeof payload.c === "string" ? payload.c : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPendingChallenge(): Promise<void> {
+  (await cookies()).delete(PENDING_COOKIE);
+}
+
 export async function deleteSession(): Promise<void> {
   (await cookies()).delete(SESSION_COOKIE);
 }

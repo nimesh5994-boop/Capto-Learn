@@ -9,7 +9,8 @@ import { firmInvitations, invitations, joinRequests, organizations, passwordRese
 import { assertSeatAvailable } from "@/lib/entitlements";
 import { domainAllowed, JOIN_ROLES } from "@/lib/teamRules";
 import { hashPassword, verifyPasswordOrDummy } from "@/lib/auth/password";
-import { createSession, deleteSession } from "@/lib/auth/session";
+import { clearPendingChallenge, createSession, deleteSession } from "@/lib/auth/session";
+import { beginChallenge, checkCode, resendCode, userNeedsCode } from "@/lib/auth/twoFactor";
 import { TRIAL_DAYS, planOf } from "@/lib/plans";
 import { isPlatformAdminEmail } from "@/lib/auth/dal";
 import { isPlatformRole } from "@/lib/rbac";
@@ -129,9 +130,42 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   }
   if (user.status !== "active") return { error: "This account has been deactivated. Ask an admin in your firm to restore access." };
   await clearLimit(accountKey);
+  // Right password, but this person also needs the emailed code: nothing is signed in until it's entered.
+  if (userNeedsCode(user)) {
+    const started = await beginChallenge(user);
+    if (!started.ok) return { error: started.error };
+    redirect("/login/verify");
+  }
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await createSession({ userId: user.id, organizationId: user.organizationId, version: user.sessionVersion });
   redirect("/");
+}
+
+/** Second step of sign-in: the emailed 6-digit code. */
+export async function verifyLoginCode(_: FormState, formData: FormData): Promise<FormState> {
+  const result = await checkCode(String(formData.get("code") ?? ""));
+  if (!result.ok) {
+    if (result.restart) {
+      await clearPendingChallenge();
+      redirect(`/login?expired=1`);
+    }
+    return { error: result.error };
+  }
+  const db = await getDb();
+  const user = result.user;
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+  await createSession({ userId: user.id, organizationId: user.organizationId, version: user.sessionVersion });
+  redirect("/");
+}
+
+export async function resendLoginCode(): Promise<FormState> {
+  const r = await resendCode();
+  return r.ok ? { success: r.notice } : { error: r.error };
+}
+
+export async function cancelSignIn(): Promise<void> {
+  await clearPendingChallenge();
+  redirect("/login");
 }
 
 export async function logout(): Promise<void> {

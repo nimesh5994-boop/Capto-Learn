@@ -218,6 +218,13 @@
       "when": 1795843727577,
       "tag": "0030_interview_first_opened",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795846154369,
+      "tag": "0031_two_factor",
+      "breakpoints": true
     }
   ]
 }

@@ -4,8 +4,8 @@ import { getDb } from "@/lib/db/client";
 import { invitations, organizations, users } from "@/lib/db/schema";
 import { isPlatformAdminEmail, requireUser } from "@/lib/auth/dal";
 import { PLATFORM_ROLES, PLATFORM_ROLE_KEYS, isPlatformRole } from "@/lib/rbac";
-import { InvitationActions, InvitePlatformMemberForm, PlatformRoleSelect } from "../PlatformForms";
-import { date } from "@/lib/format";
+import { InvitationActions, InvitePlatformMemberForm, PlatformRoleSelect, SignInCodePause } from "../PlatformForms";
+import { date, dateTime } from "@/lib/format";
 import { daysAgo, latestEmailByRelated } from "@/lib/emailLog";
 import { invitationStatus } from "@/lib/emailTracking";
 
@@ -16,7 +16,7 @@ export default async function PlatformTeamPage() {
   if (!ctx.platformCan("platform.team.manage")) redirect("/?denied=1");
   const db = await getDb();
   const internalTeam = await db
-    .select({ id: users.id, name: users.name, email: users.email, platformRole: users.platformRole, status: users.status })
+    .select({ id: users.id, name: users.name, email: users.email, platformRole: users.platformRole, status: users.status, codePausedUntil: users.twoFactorBypassUntil })
     .from(users)
     .innerJoin(organizations, eq(organizations.id, users.organizationId))
     .where(eq(organizations.kind, "internal"))
@@ -129,6 +129,7 @@ export default async function PlatformTeamPage() {
                         {locked && <span className="small faint"> · permanent</span>}
                       </span>
                     )}
+                    {ctx.platformCan("platform.team.manage") && m.id !== ctx.user.id && <SignInCodePause userId={m.id} paused={!!m.codePausedUntil && m.codePausedUntil.getTime() > daysAgo(0).getTime()} untilText={m.codePausedUntil ? dateTime(m.codePausedUntil) : ""} />}
                   </td>
                 </tr>
               );

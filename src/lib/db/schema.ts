@@ -58,6 +58,10 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   /** Carried in the session token; raising it (password change or reset, "sign out other devices") ends every older session. */
   sessionVersion: integer("session_version").notNull().default(0),
+  /** Opt-in emailed sign-in code. Owners, admins and platform roles are always asked regardless (see lib/auth/twoFactor). */
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+  /** Break-glass: until this time the person isn't asked for a sign-in code (set by a super admin if their mailbox is unreachable). */
+  twoFactorBypassUntil: timestamp("two_factor_bypass_until", { withTimezone: true }),
   role: text("role").$type<Role>().notNull().default("staff"),
   /** When set, this custom role's permissions replace the built-in role's. */
   customRoleId: uuid("custom_role_id").references(() => customRoles.id, { onDelete: "set null" }),
@@ -136,6 +140,24 @@ export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
   count: integer("count").notNull().default(0),
   windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * One emailed sign-in code in flight: created after the password is right, used (or abandoned) within minutes. Only a hash
+ * of the code is stored. Kept as a short audit trail; old rows are harmless and cleared along with the user.
+ */
+export const loginChallenges = pgTable("login_challenges", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  /** Wrong guesses against the current code; the challenge is cancelled at the limit. */
+  attempts: integer("attempts").notNull().default(0),
+  /** How many codes have been emailed for this sign-in (the first plus resends). */
+  sendCount: integer("send_count").notNull().default(1),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }).notNull().defaultNow(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const passwordResets = pgTable("password_resets", {

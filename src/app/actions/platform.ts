@@ -200,6 +200,39 @@ export async function setPlatformRole(userId: string, role: string): Promise<Pla
   });
 }
 
+const PAUSE_HOURS = 24;
+
+/**
+ * Break-glass for the emailed sign-in code: if a colleague can't reach their mailbox, a super admin switches the code off for
+ * them for 24 hours so they can sign in (password still required) and sort it out. Recorded in the audit log. Not available
+ * for yourself, because you must already be signed in to use it; another super admin does it for you.
+ */
+export async function pauseSignInCode(userId: string): Promise<PlatformResult> {
+  return guard(async () => {
+    const ctx = await authorizePlatform("platform.team.manage");
+    const db = await getDb();
+    const [member] = await db.select({ u: users, kind: organizations.kind }).from(users).innerJoin(organizations, eq(organizations.id, users.organizationId)).where(eq(users.id, userId));
+    if (!member || member.kind !== "internal") return { ok: false, error: "That person isn't in the internal Capto workspace." };
+    if (member.u.id === ctx.user.id) return { ok: false, error: "You're already signed in. Ask another super admin to do this for you if you ever get locked out." };
+    const until = new Date(Date.now() + PAUSE_HOURS * 3_600_000);
+    await db.update(users).set({ twoFactorBypassUntil: until }).where(eq(users.id, member.u.id));
+    await audit({ organizationId: member.u.organizationId, userId: ctx.user.id, name: ctx.user.name }, "platform.signin_code_paused", `Sign-in code switched off for ${member.u.name} for ${PAUSE_HOURS} hours`, { type: "user", id: member.u.id });
+    return { ok: true, message: `${member.u.name} can sign in with just a password for the next ${PAUSE_HOURS} hours.` };
+  });
+}
+
+export async function resumeSignInCode(userId: string): Promise<PlatformResult> {
+  return guard(async () => {
+    const ctx = await authorizePlatform("platform.team.manage");
+    const db = await getDb();
+    const [member] = await db.select({ u: users, kind: organizations.kind }).from(users).innerJoin(organizations, eq(organizations.id, users.organizationId)).where(eq(users.id, userId));
+    if (!member || member.kind !== "internal") return { ok: false, error: "That person isn't in the internal Capto workspace." };
+    await db.update(users).set({ twoFactorBypassUntil: null }).where(eq(users.id, member.u.id));
+    await audit({ organizationId: member.u.organizationId, userId: ctx.user.id, name: ctx.user.name }, "platform.signin_code_resumed", `Sign-in code switched back on for ${member.u.name}`, { type: "user", id: member.u.id });
+    return { ok: true, message: `${member.u.name} will be asked for a sign-in code again.` };
+  });
+}
+
 const PlatformInviteSchema = z.object({
   email: z.email({ error: "Enter a valid email address." }),
   platformRole: z.string().refine((r) => isPlatformRole(r), { error: "Choose a platform role." }),

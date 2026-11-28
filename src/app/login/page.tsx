@@ -7,7 +7,8 @@ import styles from "../auth.module.css";
 
 export const metadata = { title: "Sign in" };
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ expired?: string }> }) {
+  const { expired } = await searchParams;
   return (
     <AuthShell>
       <div className={`card card-pad ${styles.card}`}>
@@ -16,6 +17,11 @@ export default function LoginPage() {
           <h1>Sign in to Capto Learn</h1>
           <p className="muted">Welcome back — sign in to continue.</p>
         </div>
+        {expired && (
+          <div className="alert alert-error" role="alert">
+            That sign-in code has expired or was used up. Please sign in again.
+          </div>
+        )}
         <AuthForm
           action={login}
           submitLabel="Sign in"

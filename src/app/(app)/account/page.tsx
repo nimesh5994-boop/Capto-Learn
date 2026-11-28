@@ -1,5 +1,7 @@
-import { requireUser } from "@/lib/auth/dal";
-import { changeMyPassword, saveMyDigest, signOutOtherDevices, updateMyProfile } from "@/app/actions/team";
+import { isPlatformAdminEmail, requireUser } from "@/lib/auth/dal";
+import { twoFactorActive } from "@/lib/auth/twoFactor";
+import { isTwoFactorRequired } from "@/lib/auth/twoFactorRules";
+import { changeMyPassword, saveMyDigest, setMyTwoFactor, signOutOtherDevices, updateMyProfile } from "@/app/actions/team";
 import { tracks } from "@/content";
 import { SettingsForm } from "@/components/SettingsForm";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -11,6 +13,7 @@ export const metadata = { title: "My account" };
 export default async function AccountPage() {
   const ctx = await requireUser();
   const { user, org } = ctx;
+  const twoFactorRequired = isTwoFactorRequired({ role: user.role, platformRole: ctx.platformRole, isPlatformAdminEmail: isPlatformAdminEmail(user.email) });
   const groups = permissionGroups()
     .map((g) => ({ ...g, items: g.items.filter((i) => ctx.can(i.key)) }))
     .filter((g) => g.items.length);
@@ -69,6 +72,24 @@ export default async function AccountPage() {
             <input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" required />
           </div>
         </div>
+      </SettingsForm>
+
+      <SettingsForm
+        action={setMyTwoFactor}
+        title="Sign-in code"
+        description="An extra step at sign-in: after your password, we email a 6-digit code that works once. It protects your account if your password is ever stolen or guessed."
+        submitLabel="Save"
+      >
+        {twoFactorRequired ? (
+          <p className="small" style={{ margin: 0 }}>
+            <strong>Always on for your role.</strong> Owners, admins and platform staff are asked for an emailed code every time they sign in.
+          </p>
+        ) : (
+          <label className="row" style={{ gap: 8, fontWeight: 500, color: "var(--text)" }}>
+            <input type="checkbox" name="twoFactor" defaultChecked={user.twoFactorEnabled} /> Email me a code each time I sign in
+          </label>
+        )}
+        {!twoFactorActive() && <p className="small muted" style={{ margin: 0 }}>Email sending isn&apos;t switched on for this site yet, so codes aren&apos;t being asked for.</p>}
       </SettingsForm>
 
       <SettingsForm action={signOutOtherDevices} title="Signed-in devices" description="Signed in somewhere you no longer use, or on a shared computer? This ends every other session. This device stays signed in. Changing your password does the same." submitLabel="Sign out other devices">

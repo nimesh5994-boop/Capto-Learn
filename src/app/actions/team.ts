@@ -7,11 +7,12 @@ import * as z from "zod";
 import { getDb } from "@/lib/db/client";
 import { customRoles, invitations, joinRequests, organizations, passwordResets, users, type Role } from "@/lib/db/schema";
 import { JOIN_ROLES, newJoinCode, parseDomains, parsePeople } from "@/lib/teamRules";
-import { AccessError, authorize, type AuthContext } from "@/lib/auth/dal";
+import { AccessError, authorize, isPlatformAdminEmail, type AuthContext } from "@/lib/auth/dal";
 import { assertSeatAvailable } from "@/lib/entitlements";
 import { actorOf, audit } from "@/lib/audit";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
+import { isTwoFactorRequired } from "@/lib/auth/twoFactorRules";
 import { newToken } from "@/lib/tokens";
 import { emailConfigured, sendBuiltEmail } from "@/lib/email";
 import { joinRequestDecisionEmail, passwordResetEmail, teamInviteEmail } from "@/lib/emailContent";
@@ -366,6 +367,23 @@ export async function changeMyPassword(_: FormState, formData: FormData): Promis
     await createSession({ userId: ctx.user.id, organizationId: ctx.org.id, version: updated.sessionVersion });
     await audit(actorOf(ctx), "user.password_changed", `${ctx.user.name} changed their password and signed out other devices`);
     return { success: "Password changed. Any other devices have been signed out." };
+  } catch (err) {
+    if (err instanceof AccessError) return { error: err.message };
+    throw err;
+  }
+}
+
+/** Opt in or out of the emailed sign-in code. Owners, admins and platform roles are always asked, so they can't opt out. */
+export async function setMyTwoFactor(_: FormState, formData: FormData): Promise<FormState> {
+  try {
+    const ctx = await authorize(null);
+    const required = isTwoFactorRequired({ role: ctx.user.role, platformRole: ctx.platformRole, isPlatformAdminEmail: isPlatformAdminEmail(ctx.user.email) });
+    if (required) return { error: "Your role always signs in with an emailed code, so it can't be switched off." };
+    const on = formData.get("twoFactor") === "on";
+    const db = await getDb();
+    await db.update(users).set({ twoFactorEnabled: on }).where(eq(users.id, ctx.user.id));
+    await audit(actorOf(ctx), on ? "user.signin_code_on" : "user.signin_code_off", `${ctx.user.name} turned the emailed sign-in code ${on ? "on" : "off"}`);
+    return { success: on ? "From now on you'll be emailed a code each time you sign in." : "Sign-in codes are off for your account." };
   } catch (err) {
     if (err instanceof AccessError) return { error: err.message };
     throw err;
