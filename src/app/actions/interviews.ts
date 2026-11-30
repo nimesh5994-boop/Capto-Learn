@@ -77,6 +77,8 @@ export async function createInterview(input: z.input<typeof CreateSchema>): Prom
         practicalMinutes: parsed.data.category && parsed.data.withPractical !== false ? PRACTICAL_KINDS[CATEGORIES[parsed.data.category].practical].minutes : null,
         questionCount: parsed.data.questionCount,
         minutes: parsed.data.minutes,
+        // New tests show each candidate the answer options in an order of their own, so a shared answer key ("7 is C") is useless.
+        optionsShuffled: true,
         tokenHash: hashSecret(token),
         code,
         expiresAt: new Date(Date.now() + parsed.data.validDays * 86_400_000),

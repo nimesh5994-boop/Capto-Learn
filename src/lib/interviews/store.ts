@@ -9,7 +9,7 @@ import { interviewHrReportEmail, interviewReceiptEmail } from "@/lib/emailConten
 import { firmBrandOf } from "@/lib/notify";
 import { appUrl } from "@/lib/url";
 import { getLesson, getTrack, tracks, trackLessons } from "@/content";
-import { CATEGORIES, DECLARATION, hashSecret, isCategory, judgeIntegrity, markInterview, nextAction, pickInterviewQuestions, PROGRESSION_LABEL, type IntegrityEvent, type PoolTrack } from "./rules";
+import { CATEGORIES, DECLARATION, hashSecret, isCategory, judgeIntegrity, markInterview, nextAction, optionOrder, pickInterviewQuestions, PROGRESSION_LABEL, type IntegrityEvent, type PoolTrack } from "./rules";
 import { cleanAnswers, emptyAnswers, markPractical, pickTask, type PracticalKind, type PracticalResult } from "./practical";
 import { PRACTICAL_TASKS, taskById } from "./practicalTasks";
 import { outcomeOf } from "./outcome";
@@ -105,7 +105,11 @@ export function nextQuestion(row: InterviewTest): { index: number; key: string; 
   if (index < 0) return null;
   const q = row.questions[index];
   const quiz = quizOf(q.lessonId, q.questionId);
-  return quiz ? { index, key: `${q.lessonId}#${q.questionId}`, prompt: quiz.prompt, options: quiz.options, track: q.track } : null;
+  if (!quiz) return null;
+  const key = `${q.lessonId}#${q.questionId}`;
+  // This candidate's own order of the options (when the test shuffles them); the saved answer is turned back into the original index.
+  const options = row.optionsShuffled ? optionOrder(row.id, key, quiz.options).map((i) => quiz.options[i]) : quiz.options;
+  return { index, key, prompt: quiz.prompt, options, track: q.track };
 }
 
 const clean = (events: IntegrityEvent[]) =>
@@ -121,13 +125,21 @@ export async function answer(row: InterviewTest, key: string, choice: number, ev
     await finish(row, [...clean(events), { t: new Date().toISOString(), type: "time-up" }]);
     return "time-up";
   }
-  if (!row.questions.some((q) => `${q.lessonId}#${q.questionId}` === key) || row.answers[key]) return "denied";
+  const asked = row.questions.find((q) => `${q.lessonId}#${q.questionId}` === key);
+  if (!asked || row.answers[key]) return "denied";
+  // The candidate chose by what was shown on screen; store the original option number so marking and reports are unchanged.
+  let stored = choice;
+  if (row.optionsShuffled && choice >= 0) {
+    const quiz = quizOf(asked.lessonId, asked.questionId);
+    if (!quiz || choice >= quiz.options.length) return "denied";
+    stored = optionOrder(row.id, key, quiz.options)[choice];
+  }
   const db = await getDb();
   // Append in the database (not read-modify-write), so quick successive saves can't overwrite each other.
   await db
     .update(interviewTests)
     .set({
-      answers: sql`${interviewTests.answers} || ${JSON.stringify({ [key]: { choice, at: new Date().toISOString() } })}::jsonb`,
+      answers: sql`${interviewTests.answers} || ${JSON.stringify({ [key]: { choice: stored, at: new Date().toISOString() } })}::jsonb`,
       events: sql`${interviewTests.events} || ${JSON.stringify(clean(events))}::jsonb`,
     })
     .where(and(eq(interviewTests.id, row.id), eq(interviewTests.status, "started"), sql`not (${interviewTests.answers} ? ${key})`));

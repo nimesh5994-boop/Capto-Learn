@@ -54,6 +54,26 @@ export function levelQuota(count: number, difficulty: Difficulty): Record<Level,
 }
 
 /**
+ * Whether a question's options can be shown in a different order. Options that point at each other ("All of the above",
+ * "Both A and B", "All of them") only make sense in their written order, so those questions are left as written.
+ */
+export function canShuffleOptions(options: string[]): boolean {
+  const positional = /^\s*(all|none|both|either|neither|any) of (the above|them|these|those|the options)\b|\b(the above|the options? (above|below)|options? [a-e])\b|^\s*\(?[a-e]\s*(\)|and\b|or\b)|\b[a-e] and [a-e]\b/i;
+  return !options.some((o) => positional.test(o));
+}
+
+/**
+ * The order one candidate sees a question's options in: shown[i] is the original index of the option displayed i-th. The same
+ * test and question always give the same order, and different tests give different orders. Left as written when the options
+ * depend on their position.
+ */
+export function optionOrder(seed: string, questionKey: string, options: string[]): number[] {
+  const identity = options.map((_, i) => i);
+  if (!canShuffleOptions(options)) return identity;
+  return identity.sort((a, b) => rank(seed, `options|${questionKey}|${a}`).localeCompare(rank(seed, `options|${questionKey}|${b}`)));
+}
+
+/**
  * The candidate's questions: spread evenly across the chosen subjects, at the difficulty's mix of levels,
  * one question per lesson where possible, in a shuffled order unique to this test.
  */

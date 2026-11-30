@@ -506,6 +506,8 @@ export const interviewTests = pgTable(
     passMark: integer("pass_mark"),
     /** Where the HR report email goes; null means the person who set the test up. */
     reportEmail: text("report_email"),
+    /** Answer options are shown in an order of their own for this test. Off for tests created before the feature, so none in progress changes. */
+    optionsShuffled: boolean("options_shuffled").notNull().default(false),
     /** Which stage the candidate is at: the multiple-choice test, the short break, the practical test, or finished. */
     phase: text("phase").$type<"mcq" | "between" | "practical" | "done">().notNull().default("mcq"),
     /** The practical test set for this category (journals, tb, tb-complex), or null when there is none. */

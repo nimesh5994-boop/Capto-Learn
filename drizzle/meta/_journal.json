@@ -246,6 +246,13 @@
       "when": 1796060418024,
       "tag": "0034_report_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796061972078,
+      "tag": "0035_interview_options_shuffled",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "interview_tests" ADD COLUMN "options_shuffled" boolean DEFAULT false NOT NULL;
