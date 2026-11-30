@@ -333,6 +333,51 @@ export function interviewReceiptEmail(p: { firm: FirmBrand; candidateName: strin
   };
 }
 
+/**
+ * A finished test's report shared with a reviewer. The email carries a link, never the report: opening it needs an access code
+ * emailed to this same address, so a forwarded email opens nothing.
+ */
+export function interviewReportShareEmail(p: { firm: FirmBrand; sharedBy: string; candidateName: string; role: string | null; link: string; expiresText: string; includesAnswers: boolean; note: string | null }): BuiltEmail {
+  const details: [string, string][] = [
+    ["Candidate", p.candidateName],
+    ...(p.role ? ([["Role", p.role]] as [string, string][]) : []),
+    ["Link works until", p.expiresText],
+  ];
+  return {
+    subject: `Assessment report for your review: ${p.candidateName}`,
+    brand: firmBrand(p.firm),
+    content: {
+      heading: `Assessment report: ${p.candidateName}`,
+      preheader: `${p.sharedBy} has shared a candidate assessment report with you.`,
+      paragraphs: [
+        `${p.sharedBy} at ${p.firm.name} has shared the assessment report for ${p.candidateName} with you for review${p.includesAnswers ? ", including the answers and the model answers" : ""}.`,
+        ...(p.note ? [`Message from ${p.sharedBy}: ${p.note}`] : []),
+        "For security the report isn't attached. Open it with the button below; you'll be emailed a code at this address to confirm it's you, and you can then read it and download the PDF.",
+      ],
+      details,
+      button: { label: "Open the report", url: p.link },
+      note: "The report contains a candidate's personal data. Please keep it confidential, use it only for the hiring decision, and delete any copy you download when you no longer need it. Forwarding this email won't give anyone else access.",
+      reason: `You're receiving this because ${p.sharedBy} at ${p.firm.name} shared a candidate assessment report with you.`,
+    },
+  };
+}
+
+/** The one-time code a reviewer enters to open a shared report. */
+export function reportAccessCodeEmail(p: { firm: FirmBrand; code: string; candidateName: string; minutes: number }): BuiltEmail {
+  return {
+    subject: `${p.code} is your code to open the assessment report`,
+    brand: firmBrand(p.firm),
+    content: {
+      heading: "Your access code",
+      preheader: `Use ${p.code} to open the report. It expires in ${p.minutes} minutes.`,
+      paragraphs: [`Enter this code on the page you opened to read the assessment report for ${p.candidateName}.`],
+      details: [["Access code", p.code]],
+      note: `The code works once and expires in ${p.minutes} minutes. Never share it with anyone.`,
+      reason: `You're receiving this because someone asked to open a candidate assessment report shared with this address by ${p.firm.name}. If that wasn't you, ignore this email.`,
+    },
+  };
+}
+
 /** The HR report when a candidate finishes: result against the pass mark, topic analysis, integrity and next action, with a link to the full report. */
 export function interviewHrReportEmail(p: {
   firm: FirmBrand;

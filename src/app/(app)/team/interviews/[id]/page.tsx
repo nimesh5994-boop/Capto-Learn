@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { ArrowLeft, CheckCircle2, Clock, FileSignature, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db/client";
-import { emailLog, interviewTests } from "@/lib/db/schema";
+import { emailLog, interviewTests, reportShares } from "@/lib/db/schema";
+import { DELIVERY_LABELS, DELIVERY_PILL, deliveryStatus } from "@/lib/emailTracking";
+import { shareState, shareStatusText } from "@/lib/interviews/shareRules";
+import { daysAgo } from "@/lib/time";
+import { ShareReport, type ShareRow } from "./ShareReport";
 import { buildTrail, inviteSummary } from "@/lib/interviews/trail";
 import { getLesson, getTrack } from "@/content";
 import { LEVELS } from "@/content/types";
@@ -13,24 +17,11 @@ import { outcomeOf } from "@/lib/interviews/outcome";
 import { practicalResultOf, quizOf, settle } from "@/lib/interviews/store";
 import { renderInline, renderMarkdown } from "@/lib/markdown";
 import { dateTime } from "@/lib/format";
+import { EVENT_LABEL } from "@/lib/interviews/eventLabels";
 import { ProgressBar } from "@/components/learn/bits";
 import styles from "../interviews.module.css";
 
 export const metadata = { title: "Interview test report" };
-
-const EVENT_LABEL: Record<string, string> = {
-  started: "Started the test",
-  left: "Left the test page / window",
-  returned: "Came back",
-  "fullscreen-exit": "Exited full screen",
-  paste: "Tried to paste",
-  copy: "Tried to copy",
-  "time-up": "Time ran out",
-  finished: "Submitted",
-  "mcq-finished": "Finished the multiple-choice test",
-  "practical-started": "Started the practical test",
-  "practical-forfeited": "Did not start the practical within the break (forfeited)",
-};
 
 export default async function InterviewReport({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -47,6 +38,25 @@ export default async function InterviewReport({ params }: { params: Promise<{ id
   const trailTest = { candidateEmail: r.candidateEmail, firstOpenedAt: r.firstOpenedAt, startedAt: r.startedAt, completedAt: r.completedAt };
   const trail = buildTrail(trailTest, emails);
   const trailSummary = inviteSummary(trailTest, emails);
+  // Reviewer shares of the finished report, with whether each link's email arrived (delivery tracking) and how often it was opened.
+  const shareRows = r.status === "completed" ? await db.select().from(reportShares).where(and(eq(reportShares.testId, r.id), eq(reportShares.organizationId, ctx.org.id))).orderBy(desc(reportShares.createdAt)) : [];
+  const shareMails = shareRows.length ? await db.select().from(emailLog).where(and(eq(emailLog.kind, "interview_share"), eq(emailLog.relatedId, r.id), eq(emailLog.organizationId, ctx.org.id))) : [];
+  const nowShare = daysAgo(0);
+  const shares: ShareRow[] = shareRows.map((s) => {
+    const state = shareState(s, nowShare);
+    const mail = shareMails.filter((m) => m.toEmail.toLowerCase() === s.email).sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())[0];
+    const delivery = mail ? deliveryStatus(mail) : null;
+    return {
+      id: s.id,
+      email: s.email,
+      sharedAt: dateTime(s.createdAt),
+      expires: dateTime(s.expiresAt),
+      active: state === "open",
+      status: shareStatusText({ state, viewCount: s.viewCount }),
+      lastViewed: s.lastViewedAt ? dateTime(s.lastViewedAt) : null,
+      delivery: delivery ? { label: DELIVERY_LABELS[delivery], pill: DELIVERY_PILL[delivery] } : null,
+    };
+  });
   const marked = markInterview(r.questions, r.answers, (q) => quizOf(q.lessonId, q.questionId)?.answer);
   const integrity = judgeIntegrity(r.events);
   const outcome = outcomeOf(r);
@@ -93,6 +103,8 @@ export default async function InterviewReport({ params }: { params: Promise<{ id
           load automatically, so treat it as a hint only. Delivery and bounce notices come from the email provider.
         </p>
       </section>
+
+      {r.status === "completed" && <ShareReport testId={r.id} shares={shares} />}
 
       {r.status !== "completed" ? (
         <div className="card card-pad muted">

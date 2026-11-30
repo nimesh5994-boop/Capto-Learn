@@ -82,4 +82,6 @@ export const LIMITS = {
   interviewCodeIp: { max: 20, windowSec: 15 * 60 },
   twoFactorIp: { max: 30, windowSec: 15 * 60 },
   mfaPassword: { max: 6, windowSec: 15 * 60 },
+  reportShare: { max: 15, windowSec: 60 * 60 },
+  reportCodeIp: { max: 25, windowSec: 15 * 60 },
 } as const satisfies Record<string, Limit>;

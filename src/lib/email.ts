@@ -4,6 +4,12 @@ import { recordEmail, type EmailLogInput } from "@/lib/emailLog";
 import { renderEmail } from "@/lib/emailTemplate";
 import type { BuiltEmail } from "@/lib/emailContent";
 
+/** A file sent with the email (not stored in the log). */
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+}
+
 export interface EmailResult {
   sent: boolean;
   /** Set when no provider is configured — the caller shows the link so it can be shared manually. */
@@ -20,7 +26,7 @@ export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY && proce
  * Sends one email through Resend and records the attempt in email_log (sent with Resend's id, failed with the reason,
  * or skipped when email isn't configured). `log` says what the email is for, so it can be tracked and shown to admins.
  */
-export async function sendEmail(input: { to: string; subject: string; html: string; text?: string; replyTo?: string | null; fromName: string; log: EmailLogInput }): Promise<EmailResult> {
+export async function sendEmail(input: { to: string; subject: string; html: string; text?: string; replyTo?: string | null; fromName: string; attachments?: EmailAttachment[]; log: EmailLogInput }): Promise<EmailResult> {
   const result = await deliver(input);
   await recordEmail({
     log: input.log,
@@ -34,12 +40,12 @@ export async function sendEmail(input: { to: string; subject: string; html: stri
 }
 
 /** Renders a built email (lib/emailContent.ts) through the branded template and sends it. */
-export async function sendBuiltEmail(input: { to: string; email: BuiltEmail; fromName: string; replyTo?: string | null; log: EmailLogInput }): Promise<EmailResult> {
+export async function sendBuiltEmail(input: { to: string; email: BuiltEmail; fromName: string; replyTo?: string | null; attachments?: EmailAttachment[]; log: EmailLogInput }): Promise<EmailResult> {
   const { html, text } = renderEmail(input.email.content, input.email.brand);
-  return sendEmail({ to: input.to, subject: input.email.subject, html, text, fromName: input.fromName, replyTo: input.replyTo, log: input.log });
+  return sendEmail({ to: input.to, subject: input.email.subject, html, text, fromName: input.fromName, replyTo: input.replyTo, attachments: input.attachments, log: input.log });
 }
 
-async function deliver(input: { to: string; subject: string; html: string; text?: string; replyTo?: string | null; fromName: string }): Promise<EmailResult> {
+async function deliver(input: { to: string; subject: string; html: string; text?: string; replyTo?: string | null; fromName: string; attachments?: EmailAttachment[] }): Promise<EmailResult> {
   const key = process.env.RESEND_API_KEY;
   const fromAddress = process.env.EMAIL_FROM;
   if (!key || !fromAddress) {
@@ -57,6 +63,7 @@ async function deliver(input: { to: string; subject: string; html: string; text?
       html: input.html,
       text: input.text,
       replyTo: input.replyTo ?? undefined,
+      attachments: input.attachments?.length ? input.attachments : undefined,
     };
     await paceSends();
     let { data, error } = await resend.emails.send(payload);

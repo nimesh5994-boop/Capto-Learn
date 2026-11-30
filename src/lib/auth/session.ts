@@ -75,6 +75,32 @@ export async function clearPendingChallenge(): Promise<void> {
   (await cookies()).delete(PENDING_COOKIE);
 }
 
+/*
+ * Access to ONE shared interview report, after the reviewer has entered the emailed code. Signed, short-lived, and only
+ * names the share: it is checked against the share (not revoked, not expired) on every request.
+ */
+const SHARE_COOKIE = "cp_rpt";
+
+export async function setShareAccess(shareId: string, minutes: number): Promise<void> {
+  const token = await new SignJWT({ s: shareId, purpose: "report" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(`${minutes}m`).sign(key());
+  (await cookies()).set(SHARE_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", expires: new Date(Date.now() + minutes * 60_000) });
+}
+
+export async function readShareAccess(): Promise<string | null> {
+  const token = (await cookies()).get(SHARE_COOKIE)?.value;
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    return payload.purpose === "report" && typeof payload.s === "string" ? payload.s : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearShareAccess(): Promise<void> {
+  (await cookies()).delete(SHARE_COOKIE);
+}
+
 export async function deleteSession(): Promise<void> {
   (await cookies()).delete(SESSION_COOKIE);
 }

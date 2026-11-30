@@ -540,6 +540,40 @@ export const interviewTests = pgTable(
 );
 export type InterviewTest = typeof interviewTests.$inferSelect;
 
+/**
+ * A finished test's report shared with a reviewer by link. The link alone opens nothing: the reviewer must receive an emailed
+ * code at this address. Expires, can be revoked, and every verified view is counted.
+ */
+export const reportShares = pgTable(
+  "report_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    testId: uuid("test_id").notNull().references(() => interviewTests.id, { onDelete: "cascade" }),
+    /** The only address that can open it: the access code is emailed here. */
+    email: text("email").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    includeAnswers: boolean("include_answers").notNull().default(true),
+    note: text("note"),
+    sharedById: uuid("shared_by_id").references(() => users.id, { onDelete: "set null" }),
+    sharedByName: text("shared_by_name"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** The access code in flight (hashed), its expiry, wrong guesses and how many have been sent. */
+    codeHash: text("code_hash"),
+    codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }),
+    codeAttempts: integer("code_attempts").notNull().default(0),
+    codeSendCount: integer("code_send_count").notNull().default(0),
+    codeLastSentAt: timestamp("code_last_sent_at", { withTimezone: true }),
+    viewCount: integer("view_count").notNull().default(0),
+    firstViewedAt: timestamp("first_viewed_at", { withTimezone: true }),
+    lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("report_shares_test_idx").on(t.testId, t.createdAt)]
+);
+export type ReportShare = typeof reportShares.$inferSelect;
+
 export type FeedbackKind = "error" | "out_of_date" | "unclear" | "suggestion";
 export type FeedbackStatus = "open" | "fixed" | "dismissed";
 
