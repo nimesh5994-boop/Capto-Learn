@@ -75,7 +75,15 @@
   background: linear-gradient(135deg, #5a1d4c 0%, #2c0f28 100%);
 }
 
-.cover_tax .coverGlyph {
+.cover_tax .cover_audit {
+  background: linear-gradient(135deg, #1f5260 0%, #0e2a33 100%);
+}
+
+.cover_audit .coverGlyph {
+  color: #e8c25a;
+}
+
+.coverGlyph {
   color: #e8c25a;
 }
 

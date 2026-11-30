@@ -8,6 +8,7 @@ import { emailLog, interviewTests } from "@/lib/db/schema";
 import { inviteSummary } from "@/lib/interviews/trail";
 import { tracks } from "@/content";
 import { AREAS } from "@/lib/learning/placement";
+import { SEPARATE_SECTIONS } from "@/lib/learning/catalogue";
 import { CATEGORIES, judgeIntegrity, type CategoryKey } from "@/lib/interviews/rules";
 import { outcomeOf } from "@/lib/interviews/outcome";
 import { PRACTICAL_KINDS } from "@/lib/interviews/practical";
@@ -33,7 +34,7 @@ export default async function InterviewsPage() {
   const trailOf = (r: (typeof rows)[number]) => inviteSummary({ candidateEmail: r.candidateEmail, firstOpenedAt: r.firstOpenedAt, startedAt: r.startedAt, completedAt: r.completedAt }, mails.filter((m) => m.relatedId === r.id));
   const used = await interviewsThisMonth(ctx.org.id);
   const limit = interviewLimit(ctx.org);
-  const all = tracks().map((t) => t.slug);
+  const all = tracks().map((t) => t.slug).filter((s) => !SEPARATE_SECTIONS.includes(s));
   const areas = AREAS.map((a) => ({ key: a.key, label: a.label, tracks: a.tracks.length ? a.tracks : all }));
   const now = daysAgo(0).getTime();
 

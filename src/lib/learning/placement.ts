@@ -85,7 +85,8 @@ export const AREAS: Area[] = [
   { key: "personal-tax", label: "Personal & capital taxes", blurb: "Self Assessment, income tax, CGT and IHT", tracks: ["personal-tax", "capital-taxes"] },
   { key: "payroll", label: "Payroll & pensions", blurb: "PAYE, RTI, statutory pay, benefits and auto-enrolment", tracks: ["payroll", "pensions"] },
   { key: "cosec-practice", label: "Company secretarial & practice", blurb: "Companies House filings, AML, ethics and engagement", tracks: ["cosec", "practice"] },
-  { key: "all", label: "Everything", blurb: "A full check across all 15 subjects", tracks: [] },
+  { key: "audit", label: "Audit & assurance", blurb: "ISAs (UK), risk assessment, evidence and reporting", tracks: ["audit"] },
+  { key: "all", label: "Everything", blurb: "A full check across every subject except audit, which has its own", tracks: [] },
 ];
 
 export interface AskedAnswer {

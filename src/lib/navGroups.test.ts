@@ -26,11 +26,12 @@ describe("nav categories", () => {
     const a = categoriesFor([...ALL].reverse());
     const b = categoriesFor(ALL);
     expect(a).toEqual(b);
-    expect(b.map((c) => c.id)).toEqual(["learn", "research", "tools", "team", "admin", "platform"]);
+    expect(b.map((c) => c.id)).toEqual(["learn", "research", "audit", "tools", "team", "admin", "platform"]);
   });
 
   it("finds a key's category", () => {
     expect(categoryOf("cases")).toBe("research");
+    expect(categoryOf("audit")).toBe("audit");
     expect(categoryOf("platform.content")).toBe("platform");
   });
 

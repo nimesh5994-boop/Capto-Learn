@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { skillChecks, type SkillCheck } from "@/lib/db/schema";
 import { getLesson, tracks, trackLessons } from "@/content";
 import { renderInline, renderMarkdown } from "@/lib/markdown";
+import { SEPARATE_SECTIONS } from "./catalogue";
 import { adaptiveNext, AREAS, type AskedAnswer, type NextQuestion, type PlacementPoolTrack } from "./placement";
 
 export const placementPool = (): PlacementPoolTrack[] =>
@@ -14,7 +15,7 @@ export const validSlugs = (slugs: string[]) => tracks().filter((t) => slugs.incl
 /** The subjects for an area preset (in course order), or a custom list. */
 export function subjectsFor(area: string | null, custom: string[] = []): string[] {
   const a = AREAS.find((x) => x.key === area);
-  if (a) return a.tracks.length ? validSlugs(a.tracks) : tracks().map((t) => t.slug);
+  if (a) return a.tracks.length ? validSlugs(a.tracks) : tracks().map((t) => t.slug).filter((s) => !SEPARATE_SECTIONS.includes(s));
   return validSlugs(custom);
 }
 

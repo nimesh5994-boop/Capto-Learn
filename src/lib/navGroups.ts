@@ -1,16 +1,17 @@
 /* Top-navigation categories. Pure data + a pure grouping function: the server layout works out which NavKeys a
    person may see (permissions live there), then categoriesFor() groups them. Every NavKey belongs to exactly one
    category; order here is the order shown. */
-import { BookMarked, GraduationCap, Settings, ShieldCheck, UsersRound, Wrench, type LucideIcon } from "lucide-react";
+import { BookMarked, FileSearch, GraduationCap, Settings, ShieldCheck, UsersRound, Wrench, type LucideIcon } from "lucide-react";
 import type { NavKey } from "@/components/navItems";
 
-export type NavCategoryId = "learn" | "research" | "tools" | "team" | "admin" | "platform";
+export type NavCategoryId = "learn" | "research" | "audit" | "tools" | "team" | "admin" | "platform";
 
 export type NavCategory = { id: NavCategoryId; label: string; keys: NavKey[]; icon: LucideIcon };
 
 export const NAV_CATEGORIES: NavCategory[] = [
   { id: "learn", label: "Learn", icon: GraduationCap, keys: ["dashboard", "learn", "review", "flashcards", "skillsCheck", "progress", "coach"] },
   { id: "research", label: "Research", icon: BookMarked, keys: ["search", "ask", "planning", "saved", "cases", "updates", "events", "register"] },
+  { id: "audit", label: "Audit", icon: FileSearch, keys: ["audit"] },
   { id: "tools", label: "Tools", icon: Wrench, keys: ["rates", "calculators"] },
   { id: "team", label: "Team", icon: UsersRound, keys: ["team", "interviews"] },
   { id: "admin", label: "Admin", icon: Settings, keys: ["admin.users", "admin.roles", "admin.practice", "admin.branding", "admin.billing", "admin.activity", "admin.emails"] },

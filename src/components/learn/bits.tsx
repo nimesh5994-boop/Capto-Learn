@@ -4,6 +4,7 @@ import {
   Building2,
   CheckCircle2,
   FileCheck,
+  FileSearch,
   FileSpreadsheet,
   FlaskConical,
   GraduationCap,
@@ -22,10 +23,10 @@ import {
 import type { EffectiveReview } from "@/lib/learning/review";
 import styles from "./learn.module.css";
 
-const ICONS: Record<string, LucideIcon> = { BookOpen, Briefcase, Building2, FileCheck, FileSpreadsheet, FlaskConical, HardHat, Landmark, NotebookPen, PiggyBank, Receipt, ScrollText, ShieldCheck, User, Wallet };
+const ICONS: Record<string, LucideIcon> = { BookOpen, Briefcase, Building2, FileCheck, FileSearch, FileSpreadsheet, FlaskConical, HardHat, Landmark, NotebookPen, PiggyBank, Receipt, ScrollText, ShieldCheck, User, Wallet };
 
 /** Each course's icon belongs to one subject area, which sets its colours (see lib/learning/catalogue.ts). */
-const ICON_AREA: Record<string, "accounts" | "tax" | "people" | "compliance"> = {
+const ICON_AREA: Record<string, "accounts" | "tax" | "people" | "compliance" | "audit"> = {
   BookOpen: "accounts",
   NotebookPen: "accounts",
   FileSpreadsheet: "accounts",
@@ -41,6 +42,7 @@ const ICON_AREA: Record<string, "accounts" | "tax" | "people" | "compliance"> = 
   PiggyBank: "people",
   ScrollText: "compliance",
   ShieldCheck: "compliance",
+  FileSearch: "audit",
 };
 
 /** The course's icon on its own (for covers), without the tinted tile. */

@@ -26,6 +26,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (can("learning.view")) research.push("search", "rates", "cases", "calculators", "updates");
   if (can("research.use") && orgHasFeature(org, "research")) research.push("ask", "planning", "saved");
   if (can("research.register") && orgHasFeature(org, "research")) research.push("register");
+  // Audit has a section of its own, so it can grow beyond the course (audit help, checklists, templates).
+  const audit: NavKey[] = can("learning.view") ? ["audit"] : [];
   const manage: NavKey[] = [];
   if ((can("progress.view_team") || can("assignments.manage")) && orgHasFeature(org, "teamProgress")) manage.push("team");
   if (can("interviews.manage")) manage.push("interviews");
@@ -46,7 +48,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // "Review centre" is a platform item, gated on the content-review permission.
   const reviewCentre: NavKey[] = ctx.platformCan("platform.content.review") ? ["platform.content"] : [];
-  const categories = categoriesFor([...learn, ...research, ...manage, ...reviewCentre, ...practice, ...platform]);
+  const categories = categoriesFor([...learn, ...research, ...audit, ...manage, ...reviewCentre, ...practice, ...platform]);
   const adminLabel = ctx.isInternal ? "Workspace admin" : "Practice admin";
   const categoryHint = (id: string, label: string) => (id === "admin" ? adminLabel : id === "platform" ? "Platform admin" : label);
 

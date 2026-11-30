@@ -13,6 +13,7 @@ import {
   Compass,
   Layers,
   ClipboardCheck,
+  FileSearch,
   CreditCard,
   GraduationCap,
   LayoutDashboard,
@@ -38,6 +39,7 @@ import {
 export type NavKey =
   | "dashboard"
   | "learn"
+  | "audit"
   | "review"
   | "progress"
   | "coach"
@@ -75,6 +77,7 @@ export type NavKey =
 export const NAV_ITEMS: Record<NavKey, { href: string; label: string; description: string; icon: LucideIcon; exact?: boolean }> = {
   dashboard: { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true, description: "Your overview, deadlines and what to do next" },
   learn: { href: "/learn", label: "Courses", icon: GraduationCap, description: "Structured courses from beginner to advanced" },
+  audit: { href: "/audit", label: "Audit", icon: FileSearch, description: "The ISA (UK) audit course, key dates and audit help" },
   review: { href: "/review", label: "Daily 5", icon: Repeat, description: "Five quick questions a day to keep knowledge fresh" },
   flashcards: { href: "/flashcards", label: "Flashcards", icon: Layers, description: "Spaced-repetition cards for key rules and figures" },
   skillsCheck: { href: "/skills-check", label: "Skills check", icon: Compass, description: "Find your gaps with a short skills assessment" },

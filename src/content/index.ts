@@ -1,5 +1,6 @@
 import type { Lesson, Module, Track } from "./types";
 import accounts_production from "./tracks/accounts-production";
+import audit from "./tracks/audit";
 import bookkeeping from "./tracks/bookkeeping";
 import capital_taxes from "./tracks/capital-taxes";
 import cis from "./tracks/cis";
@@ -19,7 +20,7 @@ import vat from "./tracks/vat";
  * The curriculum registry. Tracks are plain modules in code; add a new one by importing it here.
  * Everything else (catalogue, lesson pages, search, assignments) reads through these helpers.
  */
-const TRACKS: Track[] = [accounts_production, bookkeeping, capital_taxes, cis, corporation_tax, cosec, directors, foundations, ir35, payroll, pensions, personal_tax, practice, rd, vat].sort((a, b) => a.order - b.order);
+const TRACKS: Track[] = [accounts_production, audit, bookkeeping, capital_taxes, cis, corporation_tax, cosec, directors, foundations, ir35, payroll, pensions, personal_tax, practice, rd, vat].sort((a, b) => a.order - b.order);
 
 export interface LessonRef {
   id: string;

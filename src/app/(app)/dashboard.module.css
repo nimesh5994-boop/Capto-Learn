@@ -300,6 +300,11 @@
   background: #b5832a;
 }
 
+.glyph_audit {
+  background: #17414d;
+  color: #e8c25a !important;
+}
+
 .glyph_compliance {
   background: #3d3350;
   color: #e8c25a;

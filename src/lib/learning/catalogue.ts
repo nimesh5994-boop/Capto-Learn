@@ -3,13 +3,14 @@
  * learning paths that string courses together for a role. Pure data.
  */
 
-export type CategoryKey = "accounts" | "tax" | "people" | "compliance";
+export type CategoryKey = "accounts" | "tax" | "people" | "compliance" | "audit";
 
 export const CATEGORIES: Record<CategoryKey, { label: string; blurb: string }> = {
   accounts: { label: "Accounting & bookkeeping", blurb: "Double entry to finished accounts" },
   tax: { label: "Tax", blurb: "Business, personal and capital taxes" },
   people: { label: "Payroll & pensions", blurb: "Paying people correctly" },
   compliance: { label: "Companies & compliance", blurb: "Company secretarial, AML and practice" },
+  audit: { label: "Audit & assurance", blurb: "ISAs (UK), risk and reporting" },
 };
 
 export const COURSE_CATEGORY: Record<string, CategoryKey> = {
@@ -28,7 +29,14 @@ export const COURSE_CATEGORY: Record<string, CategoryKey> = {
   pensions: "people",
   cosec: "compliance",
   practice: "compliance",
+  audit: "audit",
 };
+
+/**
+ * Courses that live in their own section of the app (the Audit menu) rather than in the general learning journey: they are left out of
+ * the all-subjects skills check and of the "Everything" interview-test option, so people who don't do that work aren't asked about it.
+ */
+export const SEPARATE_SECTIONS: readonly string[] = ["audit"];
 
 export const categoryOf = (slug: string): CategoryKey => COURSE_CATEGORY[slug] ?? "accounts";
 

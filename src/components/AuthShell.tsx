@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BadgeCheck, GraduationCap, MessageSquareQuote } from "lucide-react";
+import { allLessons, tracks } from "@/content";
 import styles from "@/app/auth.module.css";
 
 /** The shared frame for sign-in, sign-up, invitation and password pages: a brand panel beside the form. */
@@ -18,7 +19,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             <li>
               <GraduationCap size={18} />
               <span>
-                <strong>15 courses, 197 short lessons</strong> — from double entry to R&amp;D relief, with practice questions and a quiz in every lesson.
+                <strong>{tracks().length} courses, {allLessons().length} short lessons</strong> — from double entry to R&amp;D relief, with practice questions and a quiz in every lesson.
               </span>
             </li>
             <li>
