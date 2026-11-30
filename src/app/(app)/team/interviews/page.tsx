@@ -121,7 +121,20 @@ export default async function InterviewsPage() {
                     </td>
                     <td>{integrity ? <span className={`pill ${FLAG[integrity.flag].cls}`}>{FLAG[integrity.flag].label}</span> : <span className="faint">—</span>}</td>
                     <td className="small num">{r.status === "ready" && !expired ? r.code : <span className="faint">—</span>}</td>
-                    <td className="right">{r.status === "ready" && !expired ? <RowActions id={r.id} /> : <Link href={`/team/interviews/${r.id}`} className="btn btn-sm">{r.status === "completed" ? "Report" : "View"}</Link>}</td>
+                    <td className="right">
+                      {r.status === "ready" && !expired ? (
+                        <RowActions id={r.id} />
+                      ) : (
+                        <span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+                          <Link href={`/team/interviews/${r.id}`} className="btn btn-sm">{r.status === "completed" ? "Report" : "View"}</Link>
+                          {r.status === "completed" && (
+                            <a href={`/api/interviews/${r.id}/report`} className="btn btn-sm" title="Download the full report as a PDF">
+                              PDF
+                            </a>
+                          )}
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
