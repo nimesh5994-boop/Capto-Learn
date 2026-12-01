@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CEILING_MICROS, CEILING_PENCE, draftLimits, PROFESSIONAL_RESERVE_MICROS, worstCaseMicros } from "./costBudget";
+import { CEILING_MICROS, CEILING_PENCE, draftLimits, PROFESSIONAL_RESERVE_MICROS, REPAIR_CEILING_MICROS, repairMaxTokens, worstCaseMicros } from "./costBudget";
 import { MODELS } from "./pricing";
 
 describe("Ask Capto cost ceiling", () => {
@@ -29,5 +29,18 @@ describe("Ask Capto cost ceiling", () => {
   });
   it("estimates cost from list prices", () => {
     expect(worstCaseMicros(MODELS.sonnet, 0, 1_000)).toBeGreaterThan(10_000); // 1,000 output tokens ≈ 1¢
+  });
+});
+
+describe("repairMaxTokens", () => {
+  it("allows a repair rewrite under the raised ceiling after a normal first answer", () => {
+    const first = draftLimits(MODELS.sonnet, 3_000)!;
+    const spent = 40_000; // what a normal first answer actually costs (about 3p), not its worst case
+    const t = repairMaxTokens(MODELS.sonnet, spent, first.sourceChars);
+    expect(t).not.toBeNull();
+    expect(spent + worstCaseMicros(MODELS.sonnet, first.sourceChars + 2_500, t!)).toBeLessThanOrEqual(REPAIR_CEILING_MICROS);
+  });
+  it("declines when the spend already leaves no room", () => {
+    expect(repairMaxTokens(MODELS.sonnet, REPAIR_CEILING_MICROS - 1_000, 28_000)).toBeNull();
   });
 });

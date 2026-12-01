@@ -158,7 +158,12 @@ export default async function AskRunLogPage({ searchParams }: { searchParams: Pr
                 </td>
                 <td className="small">
                   {r.quality.points ? `${r.quality.verifiedPoints}/${r.quality.points} verified` : "—"}
-                  {r.quality.untraced > 0 && <div className="faint">{r.quality.untraced} figure{r.quality.untraced === 1 ? "" : "s"} not traced</div>}
+                  {r.answer?.repair && (
+                    <div className="faint">
+                      Rewritten once: {r.answer.repair.before} flagged → {r.answer.repair.after}
+                    </div>
+                  )}
+                  {r.quality.untraced > 0 &&<div className="faint">{r.quality.untraced} figure{r.quality.untraced === 1 ? "" : "s"} not traced</div>}
                 </td>
                 <td className="small" style={{ whiteSpace: "nowrap" }}>
                   {r.costMicros === 0 ? "Free" : p2(pence(r.costMicros))}

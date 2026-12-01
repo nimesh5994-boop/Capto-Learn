@@ -20,7 +20,7 @@ import { MODELS } from "./pricing";
 import { standardsSources } from "./standards";
 import { verifiedRateSources } from "./verifiedRates";
 import type { StandardsPage } from "./standardsRules";
-import { draftLimits, PROFESSIONAL_RESERVE_MICROS } from "./costBudget";
+import { draftLimits, PROFESSIONAL_RESERVE_MICROS, repairMaxTokens } from "./costBudget";
 import type { AnswerPoint, AnswerStep, ProfessionalNote, ResearchAnswer, ResearchSource } from "./types";
 
 /*
@@ -247,6 +247,23 @@ export function verifyDraft(out: z.infer<typeof AnswerSchema>, textById: Map<str
   const all = [...points, ...steps];
   const unverifiedShare = all.length ? all.filter((p) => !p.verified).length / all.length : 1;
   return { out, points, steps, unverifiedShare, model };
+}
+
+/** How many points or steps the server's own checks flagged: quote not found word-for-word, or a figure not traced. */
+export function countProblems(d: NonNullable<Drafted>): number {
+  return [...d.points, ...d.steps].filter((p) => !p.verified || p.untracedFigures?.length).length;
+}
+
+/** The note sent with the one repair rewrite: exactly what the checker found, so the model fixes those points and nothing else. */
+export function repairNote(d: NonNullable<Drafted>): string {
+  const lines: string[] = [];
+  for (const [kind, items] of [["Point", d.points], ["Step", d.steps]] as const)
+    items.forEach((p, i) => {
+      const label = "heading" in p ? `${kind} ${i + 1} ("${p.heading}")` : `${kind} ${i + 1}`;
+      if (!p.verified) lines.push(`- ${label}: none of its quotes was found word-for-word in the source. Re-quote exactly from the passages, or cite a different passage, or remove the claim if the passages do not support it.`);
+      if (p.untracedFigures?.length) lines.push(`- ${label}: these figures appear in no quote, cited source or the question: ${p.untracedFigures.join(", ")}. Replace them with figures the passages give, or remove them and say in caveats that the sources do not confirm them.`);
+    });
+  return `A machine check of your previous answer found these problems:\n${lines.join("\n")}\n\nWrite the whole answer again, fixing only these problems. Keep everything that passed. Use only the passages above.`;
 }
 
 /** One cited answer from `model`, with every quote verified against the full page text. */
@@ -528,14 +545,29 @@ export async function* runResearch(question: string, opts: { professional: boole
     const route: Route = "sonnet";
     const expert = tier === "expert" || (tier === "auto" && plan.complexity !== "simple");
     yield { type: "stage", message: expert ? "Level 3 · thorough cited answer for a judgement-heavy question…" : "Level 2 · writing a cited answer…" };
-    const draft = await draftAnswer(MODELS.sonnet, gathered.userContent, gathered.textById, meter, limits.maxTokens, expert, question);
+    let draft = await draftAnswer(MODELS.sonnet, gathered.userContent, gathered.textById, meter, limits.maxTokens, expert, question);
     if (!draft) {
       yield { type: "error", message: "Ask Capto couldn't produce an answer for that question. Try rewording it.", usage: meter.usage };
       return;
     }
     lap(`answered (${route})`);
-    yield { type: "stage", message: "Checking every quote against the source…" };
+    yield { type: "stage", message: "Checking every quote and figure against the sources…" };
+    // One repair rewrite, only when the checker found a problem and the raised ceiling has room. A clean answer
+    // (the usual case) costs exactly what it did before. The better of the two drafts is kept.
+    let repair: { before: number; after: number } | undefined;
+    const before = countProblems(draft);
+    if (before > 0) {
+      const t = repairMaxTokens(MODELS.sonnet, meter.usage.micros, limits.sourceChars, reserve);
+      if (t) {
+        yield { type: "stage", message: `The checker flagged ${before} point${before === 1 ? "" : "s"} — rewriting once to fix ${before === 1 ? "it" : "them"}…` };
+        const redo = await draftAnswer(MODELS.sonnet, `${gathered.userContent}\n\n${repairNote(draft)}`, gathered.textById, meter, t, expert, question).catch(() => null);
+        const after = redo ? countProblems(redo) : before;
+        if (redo && after < before) draft = redo;
+        repair = { before, after: Math.min(before, after) };
+      }
+    }
     const answer = buildAnswer(question, plan, gathered.sources, draft, { professional: await professional });
+    if (repair) answer.repair = repair;
     answer.tier = expert
       ? { level: 3, label: "Expert", reason: tier === "expert" ? "You asked for expert research" : "Judgement-heavy question — a thorough answer covering conditions, exceptions and edge cases" }
       : { level: 2, label: "Standard", reason: "Everyday question — cited answer from official guidance and lessons" };

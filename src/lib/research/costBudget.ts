@@ -52,5 +52,21 @@ export function draftLimits(model: string, spentMicros: number, reservedMicros =
   return null;
 }
 
+/** Raised ceiling, in pence, used only when the checker found a problem and one repair rewrite is worth paying for. */
+export const REPAIR_CEILING_PENCE = 8;
+export const REPAIR_CEILING_MICROS = Math.round((REPAIR_CEILING_PENCE / 100) * USD_PER_GBP * 1_000_000);
+/** Characters the repair note adds to the prompt (listing the points to fix), as an allowance. */
+const REPAIR_NOTE_CHARS = 2_500;
+
+/**
+ * Answer length for the one repair rewrite: the largest that keeps the whole question under the raised ceiling,
+ * given what's been spent and reserved, re-sending the same source text. Null when it won't fit, so no repair is attempted.
+ */
+export function repairMaxTokens(model: string, spentMicros: number, sourceChars: number, reservedMicros = 0, ceilingMicros = REPAIR_CEILING_MICROS): number | null {
+  const left = ceilingMicros - spentMicros - reservedMicros;
+  for (const maxTokens of OUTPUT_STEPS) if (worstCaseMicros(model, sourceChars + REPAIR_NOTE_CHARS, maxTokens) <= left) return maxTokens;
+  return null;
+}
+
 /** Most the professional-bodies search may cost: one web search ($0.01) plus Haiku 5.5 tokens (well under 0.2¢). */
 export const PROFESSIONAL_RESERVE_MICROS = 12_000;
