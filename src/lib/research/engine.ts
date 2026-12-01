@@ -16,6 +16,7 @@ import { recallLearned } from "@/lib/search/knowledge";
 import { loadDocuments, rankDocuments } from "@/lib/kb/search";
 import { rankPassages, selectPassages, splitPassages, verifyQuote } from "./passages";
 import { unsupportedFigures } from "./figureCheck";
+import { planModelFor, readingBlock, toReading } from "./questionReading";
 import { AUDIT_DATES_SOURCE_ID, AUDIT_DATES_TITLE, AUDIT_INSTRUCTION, AUDIT_TRACK, auditKeyDatesText, auditSearchQuestion, withAuditCaveat } from "./auditMode";
 import { MODELS } from "./pricing";
 import { standardsSources } from "./standards";
@@ -72,9 +73,15 @@ const PlanSchema = z.object({
     .describe(
       "simple = everyday practice questions answered by applying published rules to the stated facts: rates, thresholds, deadlines, forms, whether a cost is allowable or VAT-recoverable (including straightforward apportionment), how to treat or code a transaction. complex = needs professional judgement or several interacting regimes: employment status/IR35, whether activity qualifies as R&D, anti-avoidance or TAAR, groups and reorganisations, residence/domicile, partial exemption methods, tax planning, insolvency, or unusual facts the guidance doesn't directly address. Most questions are simple."
     ),
+  intent: z.string().describe("One sentence: what the user actually wants to know or do, in plain words, after correcting spelling and filling obvious gaps."),
+  stated_facts: z.array(z.string()).describe("Facts the user stated, each as a short phrase (status, residence, who, amounts, dates, entity type). These are treated as TRUE for the whole answer. Empty if none."),
+  assumptions: z.array(z.string()).describe("Reasonable assumptions you made where the question is silent or unclear, each saying which way you assumed and why. NEVER assume the opposite of a stated fact. Empty if none were needed."),
+  sub_questions: z.array(z.string()).describe("1–4 distinct issues the answer must cover, each a short question: e.g. the UK tax charge itself, any treaty or cross-border position, what happens afterwards, the forms and deadlines."),
+  ambiguity: z.enum(["low", "medium", "high"]).describe("high = the question could mean materially different things and the answer would change; medium = one assumption matters; low = clear."),
+  clarifying_question: z.string().describe("If ambiguity is medium or high, the one question that would settle it; otherwise empty."),
   searches: z
     .array(z.object({ query: z.string().describe("3–8 keyword search terms, as HMRC would word them."), filter: z.enum(["manuals", "guidance"]) }))
-    .describe("2–5 searches: 'manuals' searches HMRC internal manuals; 'guidance' searches GOV.UK guidance, notices and rates pages."),
+      .describe("3–6 searches covering EVERY sub-question: 'manuals' searches HMRC internal manuals; 'guidance' searches GOV.UK guidance, notices and rates pages."),
 });
 
 const PLAN_SYSTEM = `You plan searches for a UK accountancy research assistant used by staff in accountancy practices.
@@ -84,7 +91,8 @@ For pure bookkeeping questions the answer will mostly come from Capto's own less
 Use HMRC's own vocabulary (e.g. "loans to participators" not "director loan tax"; "input tax" not "claiming VAT back";
 "off-payroll working" for IR35). Always include at least one 'manuals' search and one 'guidance' search. For questions
 about current rates or thresholds include a guidance search naming the tax year (e.g. "rates and thresholds for employers 2026 to 2027").
-If answering needs a tax charge, penalty or relief to be calculated, include a search for the rate itself (e.g. "rate of tax section 455 loans to participators", "fuel scale charge rates").`;
+If answering needs a tax charge, penalty or relief to be calculated, include a search for the rate itself (e.g. "rate of tax section 455 loans to participators", "fuel scale charge rates").
+How to read a question: people type quickly, misspell, leave things out and mix several issues in one sentence. Work out what they really want first. Correct spelling, translate everyday words into HMRC vocabulary, and split a mixed question into its separate issues (sub_questions), then write searches for each one. Treat every fact the user states as true: if they say a client is an Indian resident, the client is not UK resident for this question, so the issues are the UK tax on UK income for a non-resident, the UK–India double taxation treaty, and whether moving the money abroad changes anything; do not turn it into a question about whether he might be UK resident. Where something important is missing (year, status, amount), assume the most likely case, record it in assumptions, and note it in clarifying_question. For cross-border questions always include searches for the double taxation agreement with the country named and for the rules for non-residents on that kind of income. Questions about "what happens if" or "after he does X" are two issues: the tax on X, and the tax or reporting consequence of what follows.`;
 
 const CitationSchema = z.object({
   source_id: z.string().describe('e.g. "S2", "P1" or "L1"'),
@@ -141,6 +149,7 @@ Answering rules — layer the answer from simple to advanced, and keep every lay
 - Include a worked example for almost every question that involves a figure, a date, an accounting treatment or a client situation — not only "how do I" ones. Build it from the facts in the question (its amounts, year end, entity type); if none are given, use simple round figures and say they are illustrative. Show the working line by line (calculation, due-date count, journal, or the disclosure/treatment under the standard), and end with the answer to the question asked. When the question asks "when" or "by what date", count the date out from the year end or event date in the question, step by step, using the timing rule in the sources (for example "9 months and 1 day after the period end"). For a question about an accounting standard, the example must show the treatment itself — the journal entries or the disclosure — using round figures marked illustrative, not just a description of the rule. Every rate, threshold and figure in the example must be the one your cited points give as applying to the question's own dates and facts — never a rate taken from a different example, year or scenario in a source. If the sources don't confirm the applicable rate, say so in the example and show the calculation as unconfirmed rather than choosing a rate or offering alternatives. Skip the example only for a pure yes/no definition where it would add nothing.
 - Explain the reason behind the rule in a sentence or two where the sources give it, so the reader can apply it to a similar case, but keep every sentence tied to the question asked.
 - Then the points, ordered essentials → practitioner → expert. Don't pad: a simple question may need only essentials and a practitioner point or two. Leave out material that doesn't bear on the question.
+- Take the facts the user states as true. Never answer for a different status than the one stated (for example "if he were UK resident" when the user says he is resident abroad). If the question leaves a fact open, cover the most likely case first and say plainly what you assumed. When a <reading> block is supplied, answer each of its issues in its own point, and say plainly where the passages do not cover one.
 - Be precise about who the rule applies to (companies vs individuals, close companies, VAT-registered businesses, employers, agents) and the tax year.
 - Where the answer depends on facts about the client, say which facts and how each possibility changes the answer.
 - Show any calculation step by step in the point text, using the figures in the question.
@@ -304,14 +313,15 @@ async function draftAnswer(model: string, userContent: string, textById: Map<str
 /** Step 1: the cheap planner (searches, restatement, complexity). */
 export async function planQuestion(question: string, meter: Meter): Promise<Plan | null> {
   const today = new Date().toISOString().slice(0, 10);
+  const planModel = planModelFor(question);
   const planRes = await anthropic().beta.messages.parse({
-    model: MODELS.haiku,
-    max_tokens: 2000,
-    output_config: { format: betaZodOutputFormat(PlanSchema) },
+    model: planModel,
+    max_tokens: 3500,
+    output_config: planModel === MODELS.sonnet ? { effort: "low", format: betaZodOutputFormat(PlanSchema) } : { format: betaZodOutputFormat(PlanSchema) },
     system: PLAN_SYSTEM,
     messages: [{ role: "user", content: `Today is ${today}.\n\nQuestion: ${question}` }],
   });
-  meter.add(MODELS.haiku, planRes);
+  meter.add(planModel, planRes);
   return planRes.stop_reason === "refusal" ? null : (planRes.parsed_output ?? null);
 }
 
@@ -339,7 +349,7 @@ async function lessonSources(queryText: string, max = 2, onlyTrack?: string): Pr
 /** Step 2: sources for a planned question — official knowledge base first, live GOV.UK as a fallback, plus our best-matching lessons. */
 export async function gatherSources(question: string, plan: Plan, onStage: (m: string) => void = () => {}, sourceChars = 32_000, standards: StandardsPage[] = [], audit = false): Promise<Gathered | "no_pages" | "no_passages"> {
   const today = new Date().toISOString().slice(0, 10);
-  const searches = plan.searches.slice(0, 5);
+  const searches = plan.searches.slice(0, 6);
   onStage("Searching Capto's stored copy of HMRC and Companies House guidance…");
   const kbUrls = await rankDocuments(
     [{ text: `${question} ${plan.restated_question}` }, ...searches.map((s) => ({ text: s.query, kind: s.filter === "manuals" ? ("manual_section" as const) : ("guidance" as const) }))],
@@ -390,7 +400,7 @@ export async function gatherSources(question: string, plan: Plan, onStage: (m: s
       return `<source id="${s.id}" title="${s.title.replace(/"/g, "'")}" publisher="${s.publisher}" updated="${s.updatedAt?.slice(0, 10) ?? "unknown"}">\n${body}\n</source>`;
     })
     .join("\n\n");
-  const userContent = `Today is ${today}.${plan.tax_year ? ` The question appears to concern tax year ${plan.tax_year}.` : ""}\n\n<sources>\n${sourceBlock}\n</sources>\n\n${audit ? `${AUDIT_INSTRUCTION}\n\n` : ""}Question: ${question}`;
+  const userContent = `Today is ${today}.${plan.tax_year ? ` The question appears to concern tax year ${plan.tax_year}.` : ""}\n\n<sources>\n${sourceBlock}\n</sources>\n\n${readingBlock(toReading(plan))}${toReading(plan) ? "\n\n" : ""}${audit ?`${AUDIT_INSTRUCTION}\n\n` : ""}Question: ${question}`;
   return { sources, textById, userContent };
 }
 
@@ -411,6 +421,7 @@ export function buildAnswer(question: string, plan: Plan, sources: ResearchSourc
     taxYear: out.tax_year || plan.tax_year || null,
     sources: sources.filter((s) => cited.has(s.id)),
     relatedLessons: relatedLessons(`${question} ${plan.restated_question}`),
+    reading: toReading(plan),
     professional: extra.professional ?? null,
     route: { complexity: plan.complexity, model: draft.model, escalated: !!extra.escalated },
     model: draft.model,

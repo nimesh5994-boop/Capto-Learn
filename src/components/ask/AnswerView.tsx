@@ -107,6 +107,40 @@ export function AnswerView({ question, answer }: { question: string; answer: Res
         </div>
       )}
 
+      {answer.reading && (
+        <details className="card card-pad small" open={answer.reading.ambiguity !== "low"}>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>How Ask Capto read your question{answer.reading.ambiguity !== "low" ? " — worth a check" : ""}</summary>
+          <div className="stack" style={{ gap: 6, marginTop: 8 }}>
+            <div>
+              <strong>You want:</strong> {answer.reading.intent}
+            </div>
+            {answer.reading.statedFacts.length > 0 && (
+              <div>
+                <strong>Taken as given:</strong> {answer.reading.statedFacts.join("; ")}
+              </div>
+            )}
+            {answer.reading.assumptions.length > 0 && (
+              <div>
+                <strong>Assumed:</strong> {answer.reading.assumptions.join("; ")}
+              </div>
+            )}
+            {answer.reading.subQuestions.length > 0 && (
+              <div>
+                <strong>Issues covered:</strong> {answer.reading.subQuestions.join(" · ")}
+              </div>
+            )}
+            {answer.reading.clarifying && (
+              <div>
+                <strong>To be sure:</strong> {answer.reading.clarifying}
+              </div>
+            )}
+            <div>
+              <Link href={`/ask?q=${encodeURIComponent(question)}`}>Not what you meant? Edit the question and ask again</Link>
+            </div>
+          </div>
+        </details>
+      )}
+
       {answer.brief && (
         <div className="alert alert-info row between" style={{ gap: 10, flexWrap: "wrap" }}>
           <span>

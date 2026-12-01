@@ -50,6 +50,20 @@ export interface ProfessionalNote {
   links: { url: string; title: string; citedText: string }[];
 }
 
+/** How the question was read before researching it: shown to the user so a misreading is visible. */
+export interface QuestionReading {
+  intent: string;
+  /** Facts the user stated, treated as true. */
+  statedFacts: string[];
+  /** What the planner assumed where the question was silent. */
+  assumptions: string[];
+  /** The separate issues the answer was told to cover. */
+  subQuestions: string[];
+  ambiguity: "low" | "medium" | "high";
+  /** A question worth asking the user when the reading is uncertain. */
+  clarifying?: string;
+}
+
 export interface ResearchAnswer {
   shortAnswer: string;
   /** Numbered practical steps, for "how do I…" questions. */
@@ -75,6 +89,8 @@ export interface ResearchAnswer {
   tier?: { level: 1 | 2 | 3; label: string; reason: string } | null;
   /** Which model wrote the answer and why (cost routing). */
   route?: { complexity: "simple" | "complex"; model: string; escalated: boolean } | null;
+  /** How the question was read (intent, stated facts, assumptions, issues to cover). */
+  reading?: QuestionReading | null;
   /** Set when the answer came from Ask Capto's audit mode (audit lessons, checked key dates, FRC pages; never reused or learned). */
   mode?: "audit" | null;
   /** Set when the checker flagged problems and the answer was rewritten once: how many flagged points before and after. */
