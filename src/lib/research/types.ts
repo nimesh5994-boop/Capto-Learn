@@ -89,6 +89,10 @@ export interface ResearchAnswer {
   tier?: { level: 1 | 2 | 3; label: string; reason: string } | null;
   /** Which model wrote the answer and why (cost routing). */
   route?: { complexity: "simple" | "complex"; model: string; escalated: boolean } | null;
+  /** Issues from the question the sources found could not answer, as listed by the answer itself. */
+  notCovered?: string[];
+  /** Set when part of the question was uncovered and a follow-up search + rewrite was tried: issues searched for, and how many stayed uncovered. */
+  gapFill?: { issues: string[]; before: number; after: number } | null;
   /** How the question was read (intent, stated facts, assumptions, issues to cover). */
   reading?: QuestionReading | null;
   /** Set when the answer came from Ask Capto's audit mode (audit lessons, checked key dates, FRC pages; never reused or learned). */

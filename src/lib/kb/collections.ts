@@ -54,6 +54,11 @@ export const MANUALS: ManualDef[] = [
   { slug: "self-assessment-manual", label: "Self Assessment (SAM)" },
   { slug: "savings-and-investment-manual", label: "Savings and Investment (SAIM)" },
   { slug: "residence-domicile-and-remittance-basis", label: "Residence, Domicile and Remittance Basis (RDRM)" },
+  // Cross-border: the current residence and FIG regime manual, non-residents' UK income (personal allowance, treaty claims)
+  // in the Double Taxation Relief manual, and the International Manual (treaties, foreign entities).
+  { slug: "residence-and-fig-regime-manual", label: "Residence and FIG Regime (RFIG)" },
+  { slug: "double-taxation-relief", label: "Double Taxation Relief (DT)" },
+  { slug: "international-manual", label: "International Manual (INTM)" },
   { slug: "capital-gains-manual", label: "Capital Gains (CG)" },
   { slug: "inheritance-tax-manual", label: "Inheritance Tax (IHTM)" },
   { slug: "trusts-settlements-and-estates-manual", label: "Trusts, Settlements and Estates (TSEM)" },

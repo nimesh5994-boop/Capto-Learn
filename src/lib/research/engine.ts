@@ -17,12 +17,13 @@ import { loadDocuments, rankDocuments } from "@/lib/kb/search";
 import { rankPassages, selectPassages, splitPassages, verifyQuote } from "./passages";
 import { unsupportedFigures } from "./figureCheck";
 import { planModelFor, readingBlock, toReading } from "./questionReading";
+import { betterDraft, GAP_FILL_ENABLED, gapNote, shouldGapFill } from "./gapFill";
 import { AUDIT_DATES_SOURCE_ID, AUDIT_DATES_TITLE, AUDIT_INSTRUCTION, AUDIT_TRACK, auditKeyDatesText, auditSearchQuestion, withAuditCaveat } from "./auditMode";
 import { MODELS } from "./pricing";
 import { standardsSources } from "./standards";
 import { verifiedRateSources } from "./verifiedRates";
 import type { StandardsPage } from "./standardsRules";
-import { draftLimits, PROFESSIONAL_RESERVE_MICROS, repairMaxTokens } from "./costBudget";
+import { draftLimits, GAP_CEILING_MICROS, PROFESSIONAL_RESERVE_MICROS, repairMaxTokens } from "./costBudget";
 import type { AnswerPoint, AnswerStep, ProfessionalNote, ResearchAnswer, ResearchSource } from "./types";
 
 /*
@@ -125,6 +126,7 @@ export const AnswerSchema = z.object({
       })
     )
     .describe("3–8 points, ordered from essentials to expert. Include at least one essentials point."),
+  not_covered: z.array(z.string()).describe("Up to 4 of the most important issues from the <reading> block (or part of the question) that the supplied passages could NOT answer, in the user's own terms, e.g. 'the UK–India treaty rate on dividends'. Empty if every issue was covered."),
   caveats: z.array(z.string()).describe("Facts you'd need from the client, judgement calls, things the sources don't cover, or where to escalate."),
   follow_ups: z.array(z.string()).describe("2–3 natural follow-up questions."),
   confidence: z.enum(["high", "medium", "low"]).describe("high = sources directly answer it; medium = answer needs inference across sources; low = sources only partly cover it."),
@@ -151,6 +153,7 @@ Answering rules — layer the answer from simple to advanced, and keep every lay
 - Then the points, ordered essentials → practitioner → expert. Don't pad: a simple question may need only essentials and a practitioner point or two. Leave out material that doesn't bear on the question.
 - Take the facts the user states as true. Never answer for a different status than the one stated (for example "if he were UK resident" when the user says he is resident abroad). If the question leaves a fact open, cover the most likely case first and say plainly what you assumed. When a <reading> block is supplied, answer each of its issues in its own point, and say plainly where the passages do not cover one.
 - Be precise about who the rule applies to (companies vs individuals, close companies, VAT-registered businesses, employers, agents) and the tax year.
+- List in not_covered every issue the passages could not answer, so a follow-up search can look for it. Do not pad the answer to hide a gap.
 - Where the answer depends on facts about the client, say which facts and how each possibility changes the answer.
 - Show any calculation step by step in the point text, using the figures in the question.
 - Name the forms, boxes, deadlines, records and HMRC references (e.g. VIT43200) that the sources give, so a junior can act on them.
@@ -230,6 +233,21 @@ async function professionalNote(question: string, meter: Meter): Promise<Profess
 
 export type Drafted = { out: z.infer<typeof AnswerSchema>; points: AnswerPoint[]; steps: AnswerStep[]; unverifiedShare: number; model: string } | null;
 export type Plan = z.infer<typeof PlanSchema>;
+
+const GapSearchSchema = z.object({ searches: z.array(z.object({ query: z.string().describe("3–8 keyword search terms, as HMRC would word them."), filter: z.enum(["manuals", "guidance"]) })).describe("2–3 searches that would find official guidance covering the uncovered issues.") });
+
+/** Turns the issues an answer left uncovered into a few targeted GOV.UK searches (cheap model). */
+export async function gapSearches(restated: string, issues: string[], meter: Meter): Promise<Plan["searches"]> {
+  const res = await anthropic().beta.messages.parse({
+    model: MODELS.haiku,
+    max_tokens: 1200,
+    output_config: { format: betaZodOutputFormat(GapSearchSchema) },
+    system: "You write GOV.UK search queries for a UK accountancy research assistant. Given a question and the issues an earlier search failed to cover, write 2–3 searches in HMRC's own vocabulary that would find the official guidance covering exactly those issues (for cross-border issues include the double taxation agreement with the named country and the non-resident rules for that income). Use 'manuals' for HMRC internal manuals and 'guidance' for GOV.UK guidance, notices and treaty pages.",
+    messages: [{ role: "user", content: `Question: ${restated}\n\nIssues not yet covered:\n${issues.map((i) => `- ${i}`).join("\n")}` }],
+  });
+  meter.add(MODELS.haiku, res);
+  return res.stop_reason === "refusal" ? [] : (res.parsed_output?.searches ?? []).slice(0, 3);
+}
 
 /** Checks every quote in a drafted answer against the full text of its source. */
 export function verifyDraft(out: z.infer<typeof AnswerSchema>, textById: Map<string, string>, model: string, question = ""): NonNullable<Drafted> {
@@ -347,7 +365,7 @@ async function lessonSources(queryText: string, max = 2, onlyTrack?: string): Pr
 }
 
 /** Step 2: sources for a planned question — official knowledge base first, live GOV.UK as a fallback, plus our best-matching lessons. */
-export async function gatherSources(question: string, plan: Plan, onStage: (m: string) => void = () => {}, sourceChars = 32_000, standards: StandardsPage[] = [], audit = false): Promise<Gathered | "no_pages" | "no_passages"> {
+export async function gatherSources(question: string, plan: Plan, onStage: (m: string) => void = () => {}, sourceChars = 32_000, standards: StandardsPage[] = [], audit = false, extraSearches: Plan["searches"] = []): Promise<Gathered | "no_pages" | "no_passages"> {
   const today = new Date().toISOString().slice(0, 10);
   const searches = plan.searches.slice(0, 6);
   onStage("Searching Capto's stored copy of HMRC and Companies House guidance…");
@@ -359,18 +377,21 @@ export async function gatherSources(question: string, plan: Plan, onStage: (m: s
     return [] as string[];
   });
   let pages: FetchedPage[] = await loadDocuments(kbUrls).catch(() => []);
-  if (pages.length < 3) {
-    onStage(`Searching GOV.UK live (${searches.length} searches)…`);
-    const results = await Promise.all(searches.map((s) => searchGovUk(s.query, s.filter, 5).catch(() => [])));
+  // Normally live search runs only when the stored copy is thin; a follow-up for uncovered issues always searches live.
+  const liveSearches = pages.length < 3 ? searches : extraSearches;
+  if (liveSearches.length) {
+    onStage(`Searching GOV.UK live (${liveSearches.length} search${liveSearches.length === 1 ? "" : "es"})…`);
+    const results = await Promise.all(liveSearches.map((s) => searchGovUk(s.query, s.filter, 5).catch(() => [])));
     const have = new Set(pages.map((p) => p.url));
     const paths = pickPaths(results).filter((p) => !have.has(`https://www.gov.uk${p}`));
-    const live = (await Promise.all(paths.slice(0, MAX_PAGES - pages.length).map((p) => cachedPage(p)))).filter((p): p is FetchedPage => !!p);
+    const live = (await Promise.all(paths.slice(0, extraSearches.length ? Math.max(3, MAX_PAGES - pages.length) : MAX_PAGES - pages.length).map((p) => cachedPage(p)))).filter((p): p is FetchedPage => !!p);
     pages = [...pages, ...live];
   }
   const queryText = [question, plan.restated_question, ...searches.map((s) => s.query)].join(" ");
   // Audit mode: only the audit lessons, no tax-rate dataset, and Capto's checked audit key dates as a source.
   const lessons = await lessonSources(`${question} ${plan.restated_question}`, audit ? 3 : 2, audit ? AUDIT_TRACK : undefined);
-  const verified = audit ? [] : verifiedRateSources(`${question} ${plan.restated_question}`, plan.tax_year);
+  // A follow-up search also looks the uncovered issues up in the verified-rates data (rates, allowances, thresholds).
+  const verified = audit ? [] : verifiedRateSources(`${question} ${plan.restated_question} ${extraSearches.map((q) => q.query).join(" ")}`, plan.tax_year);
   if (!pages.length && !lessons.length && !standards.length && !verified.length && !audit) return "no_pages";
   onStage(`Reading ${pages.length} official page${pages.length === 1 ? "" : "s"}${standards.length ? `, ${standards.length} standard-setter or professional-body page${standards.length === 1 ? "" : "s"}` : ""}${lessons.length ? ` and ${lessons.length} Capto lesson${lessons.length === 1 ? "" : "s"}` : ""}…`);
   const sources: ResearchSource[] = [
@@ -422,6 +443,7 @@ export function buildAnswer(question: string, plan: Plan, sources: ResearchSourc
     sources: sources.filter((s) => cited.has(s.id)),
     relatedLessons: relatedLessons(`${question} ${plan.restated_question}`),
     reading: toReading(plan),
+    notCovered: (out.not_covered ?? []).map((x) => x.trim()).filter(Boolean),
     professional: extra.professional ?? null,
     route: { complexity: plan.complexity, model: draft.model, escalated: !!extra.escalated },
     model: draft.model,
@@ -572,20 +594,50 @@ export async function* runResearch(question: string, opts: { professional: boole
     yield { type: "stage", message: "Checking every quote and figure against the sources…" };
     // One repair rewrite, only when the checker found a problem and the raised ceiling has room. A clean answer
     // (the usual case) costs exactly what it did before. The better of the two drafts is kept.
+    // Gap fill: if the answer says part of the question wasn't covered, one targeted follow-up search and rewrite,
+    // under a higher ceiling. The draft that covers more of the question (then has fewer flagged points) is kept.
+    let g: Gathered = gathered;
+    let gapFill: { issues: string[]; before: number; after: number } | undefined;
+    const gaps = draft.out.not_covered.map((x) => x.trim()).filter(Boolean);
+    // Off by default: measured on two hard cross-border questions it added ~3p and left the same issues uncovered,
+    // because the missing pages weren't in the sources it could reach. The uncovered issues are shown to the user instead.
+    if (GAP_FILL_ENABLED && !audit && shouldGapFill(gaps, draft.out.confidence)) {
+      const gt = repairMaxTokens(MODELS.sonnet, meter.usage.micros, limits.sourceChars, reserve, GAP_CEILING_MICROS);
+      if (gt) {
+        yield { type: "stage", message: `Part of your question wasn't covered — searching again for: ${gaps.slice(0, 2).join("; ")}…` };
+        const extra = await gapSearches(plan.restated_question, gaps, meter).catch(() => [] as Plan["searches"]);
+        if (extra.length) {
+          const stages2: string[] = [];
+          const g2 = await gatherSources(question, { ...plan, searches: [...plan.searches, ...extra] }, (m) => stages2.push(m), limits.sourceChars, standards, false, extra).catch(() => "no_pages" as const);
+          // Only pay for a rewrite when the follow-up search actually brought in something new.
+          if (typeof g2 !== "string" && g2.sources.length > gathered.sources.length) {
+            const redo = await draftAnswer(MODELS.sonnet, `${g2.userContent}\n\n${gapNote(gaps)}`, g2.textById, meter, gt, expert, question).catch(() => null);
+            const first = { notCovered: gaps.length, problems: countProblems(draft) };
+            const second = redo ? { notCovered: redo.out.not_covered.map((x) => x.trim()).filter(Boolean).length, problems: countProblems(redo) } : null;
+            if (redo && betterDraft(first, second) === "second") {
+              draft = redo;
+              g = g2;
+            }
+            gapFill = { issues: gaps, before: gaps.length, after: second ? Math.min(gaps.length, second.notCovered) : gaps.length };
+          }
+        }
+      }
+    }
     let repair: { before: number; after: number } | undefined;
     const before = countProblems(draft);
     if (before > 0) {
       const t = repairMaxTokens(MODELS.sonnet, meter.usage.micros, limits.sourceChars, reserve);
       if (t) {
         yield { type: "stage", message: `The checker flagged ${before} point${before === 1 ? "" : "s"} — rewriting once to fix ${before === 1 ? "it" : "them"}…` };
-        const redo = await draftAnswer(MODELS.sonnet, `${gathered.userContent}\n\n${repairNote(draft)}`, gathered.textById, meter, t, expert, question).catch(() => null);
+        const redo = await draftAnswer(MODELS.sonnet, `${g.userContent}\n\n${repairNote(draft)}`, g.textById, meter, t, expert, question).catch(() => null);
         const after = redo ? countProblems(redo) : before;
         if (redo && after < before) draft = redo;
         repair = { before, after: Math.min(before, after) };
       }
     }
-    const answer = buildAnswer(question, plan, gathered.sources, draft, { professional: await professional });
+    const answer = buildAnswer(question, plan, g.sources, draft, { professional: await professional });
     if (repair) answer.repair = repair;
+    if (gapFill) answer.gapFill = gapFill;
     if (audit) {
       answer.mode = "audit";
       answer.caveats = withAuditCaveat(answer.caveats);

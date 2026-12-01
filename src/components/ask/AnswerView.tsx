@@ -129,6 +129,17 @@ export function AnswerView({ question, answer }: { question: string; answer: Res
                 <strong>Issues covered:</strong> {answer.reading.subQuestions.join(" · ")}
               </div>
             )}
+            {answer.notCovered && answer.notCovered.length > 0 && (
+              <div>
+                <strong>Not covered by the sources found:</strong> {answer.notCovered.join("; ")}. Check these elsewhere before you advise.
+              </div>
+            )}
+            {answer.gapFill && (
+              <div>
+                <strong>Follow-up search:</strong> the first pass did not cover {answer.gapFill.issues.join("; ")}, so Ask Capto searched again.{" "}
+                {answer.gapFill.after === 0 ? "Everything is now covered." : `${answer.gapFill.after} issue${answer.gapFill.after === 1 ? "" : "s"} still not covered by the sources found.`}
+              </div>
+            )}
             {answer.reading.clarifying && (
               <div>
                 <strong>To be sure:</strong> {answer.reading.clarifying}

@@ -160,6 +160,11 @@ export default async function AskRunLogPage({ searchParams }: { searchParams: Pr
                 </td>
                 <td className="small">
                   {r.quality.points ? `${r.quality.verifiedPoints}/${r.quality.points} verified` : "—"}
+                  {r.answer?.gapFill && (
+                    <div className="faint">
+                      Follow-up search: {r.answer.gapFill.before} uncovered → {r.answer.gapFill.after}
+                    </div>
+                  )}
                   {r.answer?.repair && (
                     <div className="faint">
                       Rewritten once: {r.answer.repair.before} flagged → {r.answer.repair.after}

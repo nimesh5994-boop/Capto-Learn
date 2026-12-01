@@ -55,6 +55,9 @@ export function draftLimits(model: string, spentMicros: number, reservedMicros =
 /** Raised ceiling, in pence, used only when the checker found a problem and one repair rewrite is worth paying for. */
 export const REPAIR_CEILING_PENCE = 8;
 export const REPAIR_CEILING_MICROS = Math.round((REPAIR_CEILING_PENCE / 100) * USD_PER_GBP * 1_000_000);
+/** Highest ceiling, in pence, used only for the one follow-up search + rewrite when part of the question was left uncovered. */
+export const GAP_CEILING_PENCE = 10;
+export const GAP_CEILING_MICROS = Math.round((GAP_CEILING_PENCE / 100) * USD_PER_GBP * 1_000_000);
 /** Characters the repair note adds to the prompt (listing the points to fix), as an allowance. */
 const REPAIR_NOTE_CHARS = 2_500;
 
