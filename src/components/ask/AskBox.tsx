@@ -21,10 +21,11 @@ const TIERS: { key: Tier; label: string; hint: string }[] = [
   { key: "expert", label: "Expert research", hint: "A thorough answer covering conditions, exceptions and pitfalls, plus the professional bodies' guidance — for judgement-heavy questions" },
 ];
 
-export function AskBox({ initial, canProfessional, fresh = false, autoStart = false, tier: initialTier = "auto" }: { initial?: string; canProfessional: boolean; fresh?: boolean; autoStart?: boolean; tier?: Tier }) {
+export function AskBox({ initial, canProfessional, fresh = false, autoStart = false, tier: initialTier = "auto", mode: initialMode }: { initial?: string; canProfessional: boolean; fresh?: boolean; autoStart?: boolean; tier?: Tier; mode?: "audit" }) {
   const router = useRouter();
   const [q, setQ] = useState(initial ?? "");
   const [professional, setProfessional] = useState(false);
+  const [audit, setAudit] = useState(initialMode === "audit");
   const [tier, setTier] = useState<Tier>(initialTier);
   const [stages, setStages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -36,7 +37,7 @@ export function AskBox({ initial, canProfessional, fresh = false, autoStart = fa
     setError(null);
     setStages([]);
     try {
-      const res = await fetch("/api/research", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q, professional, fresh, tier }) });
+      const res = await fetch("/api/research", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q, professional, fresh, tier, mode: audit ? "audit" : undefined }) });
       if (!res.ok || !res.body) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(j.error ?? "Ask Capto is unavailable right now.");
@@ -98,6 +99,10 @@ export function AskBox({ initial, canProfessional, fresh = false, autoStart = fa
           aria-label="Your question"
         />
         <div className={styles.askFoot}>
+          <label className="small row" style={{ gap: 6 }} title="Answers from the audit lessons, Capto's checked audit key dates and the FRC's own pages. Explains what the standards say; never an audit judgement for a client.">
+            <input type="checkbox" checked={audit} onChange={(e) => setAudit(e.target.checked)} disabled={busy} />
+            Audit mode (ISAs (UK))
+          </label>
           <div className={styles.depthSeg} role="radiogroup" aria-label="Answer level">
             {TIERS.map((t) => (
               <button key={t.key} type="button" role="radio" aria-checked={tier === t.key} title={t.hint} className={tier === t.key ? styles.depthOn : undefined} disabled={busy} onClick={() => setTier(t.key)}>

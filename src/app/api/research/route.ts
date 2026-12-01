@@ -22,7 +22,8 @@ export async function POST(req: Request) {
     if (err instanceof AccessError) return Response.json({ error: err.message }, { status: 403 });
     throw err;
   }
-  const body = (await req.json().catch(() => ({}))) as { question?: unknown; professional?: unknown; fresh?: unknown; tier?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { question?: unknown; professional?: unknown; fresh?: unknown; tier?: unknown; mode?: unknown };
+  const mode = body.mode === "audit" ? ("audit" as const) : undefined;
   const tier = body.tier === "standard" || body.tier === "expert" ? body.tier : "auto";
   const question = typeof body.question === "string" ? body.question.trim() : "";
   if (question.length < 8) return Response.json({ error: "Ask a full question (at least a few words)." }, { status: 400 });
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (e: object) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
       let final: ResearchEvent | null = null;
-      for await (const e of runResearch(question, { professional, organizationId: org.id, fresh: body.fresh === true, tier })) {
+      for await (const e of runResearch(question, { professional, organizationId: org.id, fresh: body.fresh === true, tier, mode })) {
         if (e.type === "stage") send(e);
         else final = e;
       }
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
           durationMs: Date.now() - started,
         })
         .returning({ id: researchQueries.id });
-      if (final?.type === "done" && final.route !== "library" && final.route !== "instant") {
+      if (final?.type === "done" && final.route !== "library" && final.route !== "instant" && !mode) {
         await saveToLibrary(org.id, row.id, question, final.restated, final.answer).catch((err) => console.error("[research] library save failed", err));
         // The question bot learns verified, general answers so the next person gets them free at Level 1.
         await learnFromAnswer(question, await readQuestion(question), final.answer, row.id);

@@ -144,7 +144,9 @@ export default async function AskRunLogPage({ searchParams }: { searchParams: Pr
                 <td className="small" style={{ whiteSpace: "nowrap" }}>{dateTime(r.createdAt)}</td>
                 <td className="small">{r.firm ?? "—"}</td>
                 <td className="small" style={{ maxWidth: 360 }}>
-                  <div>{r.question.length > 140 ? `${r.question.slice(0, 140)}…` : r.question}</div>
+                  <div>
+                    {r.answer?.mode === "audit" && <span className="pill" style={{ marginRight: 6 }}>Audit</span>}
+                    {r.question.length > 140 ? `${r.question.slice(0, 140)}…` : r.question}</div>
                   {r.error && <div className="faint">{r.error}</div>}
                 </td>
                 <td className="small">

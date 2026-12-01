@@ -13,8 +13,8 @@ import styles from "@/components/ask/ask.module.css";
 
 export const metadata = { title: "Ask Capto" };
 
-export default async function AskPage({ searchParams }: { searchParams: Promise<{ q?: string; fresh?: string; tier?: string }> }) {
-  const { q, fresh, tier } = await searchParams;
+export default async function AskPage({ searchParams }: { searchParams: Promise<{ q?: string; fresh?: string; tier?: string; mode?: string }> }) {
+  const { q, fresh, tier, mode } = await searchParams;
   const ctx = await requirePermission("research.use");
   if (!orgHasFeature(ctx.org, "research")) redirect("/?denied=1");
   const db = await getDb();
@@ -67,7 +67,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
               ))}
             </div>
           )}
-        <AskBox initial={q} canProfessional={orgHasFeature(ctx.org, "professionalSources")} fresh={fresh === "1"} autoStart={fresh === "1"} tier={tier === "standard" || tier === "expert" ? tier : "auto"} />
+        <AskBox initial={q} canProfessional={orgHasFeature(ctx.org, "professionalSources")} fresh={fresh === "1"} autoStart={fresh === "1"} mode={mode === "audit" ? "audit" : undefined} tier={tier === "standard" || tier === "expert" ? tier : "auto"} />
         </div>
         <aside className="stack" style={{ gap: 14 }}>
           {maxResearchPerMonth !== null && (

@@ -75,6 +75,8 @@ export interface ResearchAnswer {
   tier?: { level: 1 | 2 | 3; label: string; reason: string } | null;
   /** Which model wrote the answer and why (cost routing). */
   route?: { complexity: "simple" | "complex"; model: string; escalated: boolean } | null;
+  /** Set when the answer came from Ask Capto's audit mode (audit lessons, checked key dates, FRC pages; never reused or learned). */
+  mode?: "audit" | null;
   /** Set when the checker flagged problems and the answer was rewritten once: how many flagged points before and after. */
   repair?: { before: number; after: number } | null;
   model: string;

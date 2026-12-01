@@ -16,6 +16,7 @@ import { recallLearned } from "@/lib/search/knowledge";
 import { loadDocuments, rankDocuments } from "@/lib/kb/search";
 import { rankPassages, selectPassages, splitPassages, verifyQuote } from "./passages";
 import { unsupportedFigures } from "./figureCheck";
+import { AUDIT_DATES_SOURCE_ID, AUDIT_DATES_TITLE, AUDIT_INSTRUCTION, AUDIT_TRACK, auditKeyDatesText, auditSearchQuestion, withAuditCaveat } from "./auditMode";
 import { MODELS } from "./pricing";
 import { standardsSources } from "./standards";
 import { verifiedRateSources } from "./verifiedRates";
@@ -322,8 +323,8 @@ export interface Gathered {
 }
 
 /** The Capto Learn lessons that best match the question, with their plain text (for quote checking). */
-async function lessonSources(queryText: string, max = 2): Promise<{ id: string; title: string; reviewed: boolean; text: string }[]> {
-  const docs = allLessons().flatMap((r) => splitPassages(lessonPlainText(r.lesson), 1200).map((text) => ({ sourceId: r.id, text: `${r.lesson.title}. ${text}` })));
+async function lessonSources(queryText: string, max = 2, onlyTrack?: string): Promise<{ id: string; title: string; reviewed: boolean; text: string }[]> {
+  const docs = allLessons().filter((r) => !onlyTrack || r.track.slug === onlyTrack).flatMap((r) => splitPassages(lessonPlainText(r.lesson), 1200).map((text) => ({ sourceId: r.id, text: `${r.lesson.title}. ${text}` })));
   const ranked = rankPassages(docs, queryText);
   const ids: string[] = [];
   for (const p of ranked) if (p.score > 4 && !ids.includes(p.sourceId) && ids.length < max) ids.push(p.sourceId);
@@ -336,7 +337,7 @@ async function lessonSources(queryText: string, max = 2): Promise<{ id: string; 
 }
 
 /** Step 2: sources for a planned question — official knowledge base first, live GOV.UK as a fallback, plus our best-matching lessons. */
-export async function gatherSources(question: string, plan: Plan, onStage: (m: string) => void = () => {}, sourceChars = 32_000, standards: StandardsPage[] = []): Promise<Gathered | "no_pages" | "no_passages"> {
+export async function gatherSources(question: string, plan: Plan, onStage: (m: string) => void = () => {}, sourceChars = 32_000, standards: StandardsPage[] = [], audit = false): Promise<Gathered | "no_pages" | "no_passages"> {
   const today = new Date().toISOString().slice(0, 10);
   const searches = plan.searches.slice(0, 5);
   onStage("Searching Capto's stored copy of HMRC and Companies House guidance…");
@@ -357,17 +358,21 @@ export async function gatherSources(question: string, plan: Plan, onStage: (m: s
     pages = [...pages, ...live];
   }
   const queryText = [question, plan.restated_question, ...searches.map((s) => s.query)].join(" ");
-  const lessons = await lessonSources(`${question} ${plan.restated_question}`);
-  const verified = verifiedRateSources(`${question} ${plan.restated_question}`, plan.tax_year);
-  if (!pages.length && !lessons.length && !standards.length && !verified.length) return "no_pages";
+  // Audit mode: only the audit lessons, no tax-rate dataset, and Capto's checked audit key dates as a source.
+  const lessons = await lessonSources(`${question} ${plan.restated_question}`, audit ? 3 : 2, audit ? AUDIT_TRACK : undefined);
+  const verified = audit ? [] : verifiedRateSources(`${question} ${plan.restated_question}`, plan.tax_year);
+  if (!pages.length && !lessons.length && !standards.length && !verified.length && !audit) return "no_pages";
   onStage(`Reading ${pages.length} official page${pages.length === 1 ? "" : "s"}${standards.length ? `, ${standards.length} standard-setter or professional-body page${standards.length === 1 ? "" : "s"}` : ""}${lessons.length ? ` and ${lessons.length} Capto lesson${lessons.length === 1 ? "" : "s"}` : ""}…`);
   const sources: ResearchSource[] = [
     ...pages.map((p, i) => ({ id: `S${i + 1}`, kind: "official" as const, url: p.url, title: p.title, publisher: p.publisher, updatedAt: p.updatedAt })),
     ...verified.map((v, i) => ({ id: `V${i + 1}`, kind: "official" as const, url: v.url, title: v.title, publisher: v.publisher, updatedAt: null })),
     ...standards.map((p, i) => ({ id: `P${i + 1}`, kind: "professional" as const, url: p.url, title: p.title, publisher: "Standard-setter or professional body · extracts from a live search", updatedAt: null })),
     ...lessons.map((l, i) => ({ id: `L${i + 1}`, kind: "lesson" as const, url: `/learn/${l.id}`, title: l.title, publisher: l.reviewed ? "Capto Learn lesson · reviewed" : "Capto Learn lesson · AI draft, not yet reviewed", updatedAt: null })),
+    // A lesson-kind source, so reuse checks never try to re-fetch it as an official page.
+    ...(audit ? [{ id: AUDIT_DATES_SOURCE_ID, kind: "lesson" as const, url: "/audit", title: AUDIT_DATES_TITLE, publisher: "Capto dataset · each date checked against the FRC or gov.uk page it names", updatedAt: null }] : []),
   ];
   const textById = new Map<string, string>([
+    ...(audit ? [[AUDIT_DATES_SOURCE_ID, auditKeyDatesText()] as [string, string]] : []),
     ...pages.map((p, i) => [`S${i + 1}`, p.text] as [string, string]),
     ...verified.map((v, i) => [`V${i + 1}`, v.text] as [string, string]),
     ...standards.map((p, i) => [`P${i + 1}`, p.text] as [string, string]),
@@ -385,7 +390,7 @@ export async function gatherSources(question: string, plan: Plan, onStage: (m: s
       return `<source id="${s.id}" title="${s.title.replace(/"/g, "'")}" publisher="${s.publisher}" updated="${s.updatedAt?.slice(0, 10) ?? "unknown"}">\n${body}\n</source>`;
     })
     .join("\n\n");
-  const userContent = `Today is ${today}.${plan.tax_year ? ` The question appears to concern tax year ${plan.tax_year}.` : ""}\n\n<sources>\n${sourceBlock}\n</sources>\n\nQuestion: ${question}`;
+  const userContent = `Today is ${today}.${plan.tax_year ? ` The question appears to concern tax year ${plan.tax_year}.` : ""}\n\n<sources>\n${sourceBlock}\n</sources>\n\n${audit ? `${AUDIT_INSTRUCTION}\n\n` : ""}Question: ${question}`;
   return { sources, textById, userContent };
 }
 
@@ -413,14 +418,16 @@ export function buildAnswer(question: string, plan: Plan, sources: ResearchSourc
   };
 }
 
-export async function* runResearch(question: string, opts: { professional: boolean; organizationId: string; fresh?: boolean; tier?: Tier }): AsyncGenerator<ResearchEvent> {
+export async function* runResearch(question: string, opts: { professional: boolean; organizationId: string; fresh?: boolean; tier?: Tier; mode?: "audit" }): AsyncGenerator<ResearchEvent> {
   const meter = new Meter();
   const t0 = Date.now();
   const lap = (label: string) => console.info(`[research] ${label} +${Date.now() - t0}ms`);
   const tier = opts.tier ?? "auto";
+  // Audit mode skips every reuse path (instant, learned, brief, library): none holds reviewed audit answers yet.
+  const audit = opts.mode === "audit";
   try {
     // Level 1 — the local question bot. No AI: answers from Capto's checked fact cards and lessons when it's sure.
-    if (tier === "auto" && !opts.fresh) {
+    if (tier === "auto" && !opts.fresh && !audit) {
       yield { type: "stage", message: "Level 1 · reading your question and checking Capto's own material…" };
       const local = await localAnswer(question);
       // In Ask Capto, Level 1 only settles plain fact questions from checked fact cards; how-to questions and
@@ -454,13 +461,13 @@ export async function* runResearch(question: string, opts: { professional: boole
       yield { type: "no_sources", message: "Ask Capto couldn't work on that question. Try rewording it as a UK accounting or tax question.", usage: meter.usage };
       return;
     }
-    if (!plan.in_scope) {
+    if (!plan.in_scope && !audit) {
       yield { type: "no_sources", message: plan.out_of_scope_reason || "Ask Capto covers UK accounting, tax, payroll, pensions, company law, Companies House and practice compliance.", usage: meter.usage };
       return;
     }
 
     // 2. Topic briefs (platform-wide, pre-written overnight) and the firm's answer library — both nearly free to serve.
-    if (!opts.fresh && tier !== "expert") {
+    if (!opts.fresh && tier !== "expert" && !audit) {
       yield { type: "stage", message: "Checking Capto's topic briefs and your firm's answer library…" };
       const brief = await findTopicBrief(question, plan.restated_question, meter).catch((err) => {
         console.error("[research] brief check failed", err);
@@ -492,10 +499,10 @@ export async function* runResearch(question: string, opts: { professional: boole
     // standard-setters' and professional bodies' own pages supplies sources (extracts, quote-checked like the rest).
     let standards: StandardsPage[] = [];
     let standardsTried = false;
-    if (plan.needs_professional_sources) {
+    if (plan.needs_professional_sources || audit) {
       standardsTried = true;
-      yield { type: "stage", message: "Searching the standard-setters' and professional bodies' own pages…" };
-      standards = await standardsSources(plan.restated_question, meter).catch((err) => {
+      yield { type: "stage", message: audit ? "Audit mode · searching the FRC and professional bodies' own pages…" : "Searching the standard-setters' and professional bodies' own pages…" };
+      standards = await standardsSources(audit ? auditSearchQuestion(plan.restated_question) : plan.restated_question, meter).catch((err) => {
         console.error("[research] standards search failed", err);
         return [] as StandardsPage[];
       });
@@ -513,7 +520,7 @@ export async function* runResearch(question: string, opts: { professional: boole
     const professional = wantProfessional ? professionalNote(plan.restated_question, meter).catch(() => null) : Promise.resolve(null);
 
     const stages: string[] = [];
-    let gathered = await gatherSources(question, plan, (m) => stages.push(m), limits.sourceChars, standards);
+    let gathered = await gatherSources(question, plan, (m) => stages.push(m), limits.sourceChars, standards, audit);
     // Capto's own sources found nothing: before giving up, try the standard-setters' and professional bodies' pages once.
     if ((gathered === "no_pages" || gathered === "no_passages") && !standardsTried) {
       standardsTried = true;
@@ -526,7 +533,7 @@ export async function* runResearch(question: string, opts: { professional: boole
           yield { type: "error", message: "Ask Capto couldn't answer this within the per-question cost limit. Try a shorter, more specific question.", usage: meter.usage };
           return;
         }
-        gathered = await gatherSources(question, plan, (m) => stages.push(m), limits.sourceChars, standards);
+        gathered = await gatherSources(question, plan, (m) => stages.push(m), limits.sourceChars, standards, audit);
       }
     }
     for (const m of stages) yield { type: "stage", message: m };
@@ -543,7 +550,7 @@ export async function* runResearch(question: string, opts: { professional: boole
     // 3. Answer. Every question is written by the same strong model within the cost ceiling: no automatic switch to
     // the most expensive model and no paying twice. Points whose quotes don't check out are shown as unverified.
     const route: Route = "sonnet";
-    const expert = tier === "expert" || (tier === "auto" && plan.complexity !== "simple");
+    const expert = audit || tier === "expert" || (tier === "auto" && plan.complexity !== "simple");
     yield { type: "stage", message: expert ? "Level 3 · thorough cited answer for a judgement-heavy question…" : "Level 2 · writing a cited answer…" };
     let draft = await draftAnswer(MODELS.sonnet, gathered.userContent, gathered.textById, meter, limits.maxTokens, expert, question);
     if (!draft) {
@@ -568,7 +575,13 @@ export async function* runResearch(question: string, opts: { professional: boole
     }
     const answer = buildAnswer(question, plan, gathered.sources, draft, { professional: await professional });
     if (repair) answer.repair = repair;
-    answer.tier = expert
+    if (audit) {
+      answer.mode = "audit";
+      answer.caveats = withAuditCaveat(answer.caveats);
+    }
+    answer.tier = audit
+      ? { level: 3, label: "Expert", reason: "Audit mode: a thorough answer from the audit lessons, Capto's checked key dates and the FRC's own pages" }
+      : expert
       ? { level: 3, label: "Expert", reason: tier === "expert" ? "You asked for expert research" : "Judgement-heavy question — a thorough answer covering conditions, exceptions and edge cases" }
       : { level: 2, label: "Standard", reason: "Everyday question — cited answer from official guidance and lessons" };
     yield { type: "done", answer, usage: meter.usage, route, restated: plan.restated_question };
@@ -580,7 +593,9 @@ export async function* runResearch(question: string, opts: { professional: boole
         ? err.message
         : status === 401 || status === 403
           ? "Ask Capto can't reach its AI service right now (the service key was rejected). A platform admin needs to update it — instant answers and Guidance search still work."
-          : status === 429 || status === 529
+          : status === 400 && /credit balance/i.test(err instanceof Error ? err.message : "")
+            ? "Ask Capto's AI account has run out of credit, so it can't write new answers. A platform admin needs to add credit at console.anthropic.com (Plans & Billing). Instant answers and Guidance search still work."
+            : status === 429 || status === 529
             ? "Ask Capto's AI service is busy right now. Please try again in a minute."
             : "Something went wrong while researching. Please try again.";
     yield { type: "error", message, usage: meter.usage };

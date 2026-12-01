@@ -11,7 +11,6 @@ import { ProgressBar } from "@/components/learn/bits";
 export const metadata = { title: "Audit" };
 
 const PLANNED = [
-  { icon: MessageSquareQuote, title: "Ask Capto for audit questions", text: "Cited answers on ISA (UK), the Ethical Standard and the Companies Act audit provisions, in the same way as tax questions." },
   { icon: ClipboardList, title: "Audit programmes and checklists", text: "Planning, risk assessment, completion and file-review checklists you can adapt to your own methodology." },
   { icon: FileText, title: "Letter and report templates", text: "Engagement letters, representation letters and report wording, tied to the lessons." },
 ];
@@ -141,10 +140,26 @@ export default async function AuditPage() {
 
       <section className="stack" style={{ gap: 10 }}>
         <h2 style={{ margin: 0, display: "flex", gap: 8, alignItems: "center" }}>
-          <FileSearch size={18} /> Audit help <span className="pill">Planned</span>
+          <FileSearch size={18} /> Audit help
         </h2>
+        <div className="card card-pad row between" style={{ gap: 12, flexWrap: "wrap" }}>
+          <div className="stack" style={{ gap: 4, maxWidth: 640 }}>
+            <strong style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <MessageSquareQuote size={18} /> Ask Capto for audit questions
+            </strong>
+            <span className="small muted">
+              Cited answers on ISAs (UK), the Ethical Standard and the Companies Act audit provisions, from the audit lessons, the key dates above and the FRC&apos;s own pages. Every quote is checked against its source. It explains what the standards say and never gives an audit judgement for a client.
+            </span>
+          </div>
+          <Link href="/ask?mode=audit" className="btn btn-primary">
+            Ask an audit question <ArrowRight size={15} />
+          </Link>
+        </div>
+        <h3 style={{ margin: "6px 0 0", display: "flex", gap: 8, alignItems: "center" }}>
+          More audit help <span className="pill">Planned</span>
+        </h3>
         <p className="small muted" style={{ margin: 0 }}>
-          This section is where audit tools will be added. Nothing below is available yet.
+          Nothing below is available yet.
         </p>
         <div className="grid-3">
           {PLANNED.map((p) => (
