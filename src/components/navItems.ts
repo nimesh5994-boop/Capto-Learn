@@ -27,6 +27,7 @@ import {
   Search,
   Database,
   FlaskConical,
+  ScrollText,
   Scale,
   Palette,
   ShieldCheck,
@@ -71,6 +72,7 @@ export type NavKey =
   | "platform.knowledge"
   | "platform.benchmark"
   | "platform.planningQa"
+  | "platform.askLog"
   | "platform.team"
   | "platform.roles";
 
@@ -108,6 +110,7 @@ export const NAV_ITEMS: Record<NavKey, { href: string; label: string; descriptio
   "platform.content": { href: "/reviewer", label: "Review centre", icon: BookOpenCheck, description: "Review and approve lesson and course content" },
   "platform.knowledge": { href: "/platform/knowledge", label: "Knowledge base", icon: Database, description: "Source documents behind Ask Capto answers" },
   "platform.benchmark": { href: "/platform/benchmark", label: "Accuracy benchmark", icon: Target, description: "Measure the accuracy of Ask Capto answers" },
+  "platform.askLog": { href: "/platform/ask-log", label: "Ask Capto run log", icon: ScrollText, description: "Every Ask Capto run with its cost, level and quality mark" },
   "platform.planningQa": { href: "/platform/planning-qa", label: "Planning QA", icon: FlaskConical, description: "Run and score the tax planning test scenarios on this site" },
   "platform.team": { href: "/platform/team", label: "Platform team", icon: ShieldCheck, description: "Capto staff with platform access" },
   "platform.roles": { href: "/platform/roles", label: "Platform roles", icon: UserCog, description: "Permissions for Capto platform staff" },

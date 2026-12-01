@@ -43,7 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (ctx.platformCan("platform.firms.view")) platform.push("platform.firms");
   if (ctx.platformCan("platform.firms.invite")) platform.push("platform.invitations");
   if (ctx.platformCan("platform.firms.view")) platform.push("platform.emails");
-  if (ctx.platformCan("platform.content.review")) platform.push("platform.knowledge", "platform.benchmark", "platform.planningQa");
+  if (ctx.platformCan("platform.content.review")) platform.push("platform.knowledge", "platform.benchmark", "platform.askLog", "platform.planningQa");
   if (ctx.platformCan("platform.team.manage")) platform.push("platform.team", "platform.roles");
 
   // "Review centre" is a platform item, gated on the content-review permission.

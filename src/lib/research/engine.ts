@@ -15,6 +15,7 @@ import { instantToResearch, localAnswer } from "@/lib/search/localBot";
 import { recallLearned } from "@/lib/search/knowledge";
 import { loadDocuments, rankDocuments } from "@/lib/kb/search";
 import { rankPassages, selectPassages, splitPassages, verifyQuote } from "./passages";
+import { unsupportedFigures } from "./figureCheck";
 import { MODELS } from "./pricing";
 import { standardsSources } from "./standards";
 import { verifiedRateSources } from "./verifiedRates";
@@ -221,19 +222,27 @@ export type Drafted = { out: z.infer<typeof AnswerSchema>; points: AnswerPoint[]
 export type Plan = z.infer<typeof PlanSchema>;
 
 /** Checks every quote in a drafted answer against the full text of its source. */
-export function verifyDraft(out: z.infer<typeof AnswerSchema>, textById: Map<string, string>, model: string): NonNullable<Drafted> {
+export function verifyDraft(out: z.infer<typeof AnswerSchema>, textById: Map<string, string>, model: string, question = ""): NonNullable<Drafted> {
   const check = (cs: { source_id: string; quote: string }[]) =>
     cs.map((c) => {
       const text = textById.get(c.source_id);
       return { sourceId: c.source_id, quote: c.quote, verified: !!text && verifyQuote(c.quote, text) };
     });
+  // Figures stated in a point must trace to its quotes, the sources it cites or the question; otherwise they're listed.
+  // Skipped when no question is given (older callers), because then the user's own figures can't be recognised.
+  const untraced = (text: string, cs: { sourceId: string; quote: string }[]) => {
+    if (!question) return undefined;
+    const evidence = [question, ...cs.map((c) => c.quote), ...cs.map((c) => textById.get(c.sourceId) ?? "")];
+    const bad = unsupportedFigures(text, evidence);
+    return bad.length ? bad : undefined;
+  };
   const points: AnswerPoint[] = out.points.map((p) => {
     const citations = check(p.citations);
-    return { level: p.level, heading: p.heading, text: p.text, citations, verified: citations.some((c) => c.verified) };
+    return { level: p.level, heading: p.heading, text: p.text, citations, verified: citations.some((c) => c.verified), untracedFigures: untraced(p.text, citations) };
   });
   const steps: AnswerStep[] = (out.steps ?? []).map((s) => {
     const citations = check(s.citations);
-    return { text: s.text, citations, verified: citations.some((c) => c.verified) };
+    return { text: s.text, citations, verified: citations.some((c) => c.verified), untracedFigures: untraced(s.text, citations) };
   });
   const all = [...points, ...steps];
   const unverifiedShare = all.length ? all.filter((p) => !p.verified).length / all.length : 1;
@@ -241,7 +250,7 @@ export function verifyDraft(out: z.infer<typeof AnswerSchema>, textById: Map<str
 }
 
 /** One cited answer from `model`, with every quote verified against the full page text. */
-async function draftAnswer(model: string, userContent: string, textById: Map<string, string>, meter: Meter, maxTokens: number, thorough = false): Promise<Drafted> {
+async function draftAnswer(model: string, userContent: string, textById: Map<string, string>, meter: Meter, maxTokens: number, thorough = false, question = ""): Promise<Drafted> {
   // Plain create + our own parse (not .parse()), so the call is always metered — even when an answer is cut off
   // by the cost ceiling's length limit, which .parse() would throw on before we could record what it cost.
   const res = await anthropic().beta.messages.create({
@@ -270,7 +279,7 @@ async function draftAnswer(model: string, userContent: string, textById: Map<str
   }
   const parsed = AnswerSchema.safeParse(json);
   if (!parsed.success) return null;
-  return verifyDraft(parsed.data, textById, res.model);
+  return verifyDraft(parsed.data, textById, res.model, question);
 }
 
 
@@ -367,7 +376,8 @@ export async function gatherSources(question: string, plan: Plan, onStage: (m: s
 export function buildAnswer(question: string, plan: Plan, sources: ResearchSource[], draft: NonNullable<Drafted>, extra: { professional?: ProfessionalNote | null; escalated?: boolean } = {}): ResearchAnswer {
   const { out, points, steps, unverifiedShare } = draft;
   const cited = new Set([...points, ...steps].flatMap((p) => p.citations.map((c) => c.sourceId)));
-  const confidence = unverifiedShare > 0.34 ? "low" : unverifiedShare > 0 && out.confidence === "high" ? "medium" : out.confidence;
+  const hasUntraced = [...points, ...steps].some((p) => p.untracedFigures?.length);
+  const confidence = unverifiedShare > 0.34 ? "low" : (unverifiedShare > 0 || hasUntraced) && out.confidence === "high" ? "medium" : out.confidence;
   return {
     shortAnswer: out.short_answer,
     steps,
@@ -518,7 +528,7 @@ export async function* runResearch(question: string, opts: { professional: boole
     const route: Route = "sonnet";
     const expert = tier === "expert" || (tier === "auto" && plan.complexity !== "simple");
     yield { type: "stage", message: expert ? "Level 3 · thorough cited answer for a judgement-heavy question…" : "Level 2 · writing a cited answer…" };
-    const draft = await draftAnswer(MODELS.sonnet, gathered.userContent, gathered.textById, meter, limits.maxTokens, expert);
+    const draft = await draftAnswer(MODELS.sonnet, gathered.userContent, gathered.textById, meter, limits.maxTokens, expert, question);
     if (!draft) {
       yield { type: "error", message: "Ask Capto couldn't produce an answer for that question. Try rewording it.", usage: meter.usage };
       return;

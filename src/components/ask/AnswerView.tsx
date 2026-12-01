@@ -193,6 +193,11 @@ export function AnswerView({ question, answer }: { question: string; answer: Res
                 </span>
               </div>
               <div className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(p.text) }} />
+              {p.untracedFigures?.length ? (
+                <div className="small" style={{ color: "var(--warn, #9a6700)" }}>
+                  <AlertTriangle size={11} /> Not found in the sources or your question: {p.untracedFigures.join(", ")}. Check before relying on it.
+                </div>
+              ) : null}
               <Evidence citations={p.citations} byId={byId} />
             </section>
           ))}

@@ -28,6 +28,8 @@ export interface AnswerStep {
   text: string;
   citations: Citation[];
   verified: boolean;
+  /** Figures (money, %, dates, periods) in the text that appear in no quote, cited source or the question. */
+  untracedFigures?: string[];
 }
 
 export interface AnswerPoint {
@@ -39,6 +41,8 @@ export interface AnswerPoint {
   citations: Citation[];
   /** At least one verified citation backs this point. */
   verified: boolean;
+  /** Figures (money, %, dates, periods) in the text that appear in no quote, cited source or the question. */
+  untracedFigures?: string[];
 }
 
 export interface ProfessionalNote {
