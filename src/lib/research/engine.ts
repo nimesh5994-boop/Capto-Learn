@@ -20,6 +20,8 @@ import { planModelFor, readingBlock, toReading } from "./questionReading";
 import { betterDraft, GAP_FILL_ENABLED, gapNote, shouldGapFill } from "./gapFill";
 import { CALC_INSTRUCTION, CALC_SOURCE_ID, NumbersSchema, runCalculator, type Calculation } from "./numbersBot";
 import { AUDIT_DATES_SOURCE_ID, AUDIT_DATES_TITLE, AUDIT_INSTRUCTION, AUDIT_TRACK, auditKeyDatesText, auditSearchQuestion, withAuditCaveat } from "./auditMode";
+import { checkCoverage, coverageNote, shouldStopBeforeDrafting, type Coverage } from "./coverage";
+import { actionableIssues, REVIEW_SYSTEM, renderDraftForReview, ReviewSchema, reviewNote, reviewPrompt, unresolvedCaveat, type ReviewIssue } from "./reviewer";
 import { MODELS } from "./pricing";
 import { standardsSources } from "./standards";
 import { verifiedRateSources } from "./verifiedRates";
@@ -256,7 +258,20 @@ Facts stated: ${plan.stated_facts.join("; ") || "none"}` }],
   return spec ? runCalculator(spec) : null;
 }
 
-const GapSearchSchema = z.object({ searches: z.array(z.object({ query: z.string().describe("3–8 keyword search terms, as HMRC would word them."), filter: z.enum(["manuals", "guidance"]) })).describe("2–3 searches that would find official guidance covering the uncovered issues.") });
+/** The reviewer bot: a cheap model reads the finished draft against the question and reports problems of fit. */
+export async function reviewAnswer(question: string, plan: Plan, out: z.infer<typeof AnswerSchema>, calculation: Calculation | null, meter: Meter): Promise<ReviewIssue[]> {
+  const res = await anthropic().beta.messages.parse({
+    model: MODELS.haiku,
+    max_tokens: 1500,
+    output_config: { format: betaZodOutputFormat(ReviewSchema) },
+    system: REVIEW_SYSTEM,
+    messages: [{ role: "user", content: reviewPrompt(question, toReading(plan), calculation?.text ?? null, renderDraftForReview(out)) }],
+  });
+  meter.add(MODELS.haiku, res);
+  return res.stop_reason === "refusal" ? [] : actionableIssues(res.parsed_output?.issues ?? []);
+}
+
+const GapSearchSchema =z.object({ searches: z.array(z.object({ query: z.string().describe("3–8 keyword search terms, as HMRC would word them."), filter: z.enum(["manuals", "guidance"]) })).describe("2–3 searches that would find official guidance covering the uncovered issues.") });
 
 /** Turns the issues an answer left uncovered into a few targeted GOV.UK searches (cheap model). */
 export async function gapSearches(restated: string, issues: string[], meter: Meter): Promise<Plan["searches"]> {
@@ -370,6 +385,8 @@ export interface Gathered {
   textById: Map<string, string>;
   /** The full user message for the answering model (sources + question). */
   userContent: string;
+  /** Just the passages selected for the writer (and any calculation), for the free coverage check. */
+  passageText: string;
 }
 
 /** The Capto Learn lessons that best match the question, with their plain text (for quote checking). */
@@ -448,7 +465,7 @@ export async function gatherSources(question: string, plan: Plan, onStage: (m: s
     })
     .join("\n\n");
   const userContent = `Today is ${today}.${plan.tax_year ? ` The question appears to concern tax year ${plan.tax_year}.` : ""}\n\n<sources>\n${sourceBlock}\n</sources>\n\n${readingBlock(toReading(plan))}${toReading(plan) ? "\n\n" : ""}${calculation ? `${CALC_INSTRUCTION}\n\n` : ""}${audit ? `${AUDIT_INSTRUCTION}\n\n` : ""}Question: ${question}`;
-  return { sources, textById, userContent };
+  return { sources, textById, userContent, passageText: sent.map((p) => p.text).join("\n") };
 }
 
 /** Step 3 (final): turns a verified draft into the stored answer. Confidence can only be lowered by verification. */
@@ -620,6 +637,19 @@ export async function* runResearch(question: string, opts: { professional: boole
       return;
     }
 
+    // Coverage check (free, in code): are the issues in the question touched by the passages we are about to pay to
+    // have written up? If none is, stop here with an honest message; if some aren't, tell the writer up front.
+    let coverage: Coverage | null = null;
+    if (!audit) {
+      coverage = checkCoverage(plan.sub_questions.length ? plan.sub_questions : [plan.restated_question], gathered.passageText);
+      if (shouldStopBeforeDrafting(coverage, !!calculation)) {
+        yield { type: "no_sources", message: "The official pages found don't address what you asked. Try rewording it, or check with a senior.", usage: meter.usage };
+        return;
+      }
+      const note = coverageNote(coverage);
+      if (note) gathered = { ...gathered, userContent: `${gathered.userContent}\n\n${note}` };
+    }
+
     // 3. Answer. Every question is written by the same strong model within the cost ceiling: no automatic switch to
     // the most expensive model and no paying twice. Points whose quotes don't check out are shown as unverified.
     const route: Route = "sonnet";
@@ -663,19 +693,40 @@ export async function* runResearch(question: string, opts: { professional: boole
         }
       }
     }
+    // Reviewer bot: a cheap model reads the answer against the question (stated facts, every issue, example vs the
+    // calculation, relevance). Its findings join the machine checker's in the one repair rewrite.
+    let review: ReviewIssue[] = [];
+    if (!audit) {
+      yield { type: "stage", message: "Reviewer reading the answer against your question…" };
+      review = await reviewAnswer(question, plan, draft.out, calculation, meter).catch((err) => {
+        console.error("[research] reviewer failed", err);
+        return [] as ReviewIssue[];
+      });
+    }
     let repair: { before: number; after: number } | undefined;
     const before = countProblems(draft);
-    if (before > 0) {
-      const t = repairMaxTokens(MODELS.sonnet, meter.usage.micros, limits.sourceChars, reserve);
+    const flagged = before + review.length;
+    let reviewResolved = false;
+    if (flagged > 0) {
+      // A reviewer-confirmed misreading (wrong status, missed issue, example off the calculation) is worth the higher ceiling.
+      const t = repairMaxTokens(MODELS.sonnet, meter.usage.micros, limits.sourceChars, reserve, review.length ? GAP_CEILING_MICROS : undefined);
       if (t) {
-        yield { type: "stage", message: `The checker flagged ${before} point${before === 1 ? "" : "s"} — rewriting once to fix ${before === 1 ? "it" : "them"}…` };
-        const redo = await draftAnswer(MODELS.sonnet, `${g.userContent}\n\n${repairNote(draft)}`, g.textById, meter, t, expert, question).catch(() => null);
+        yield { type: "stage", message: `${review.length ? "The reviewer and checker" : "The checker"} flagged ${flagged} point${flagged === 1 ? "" : "s"} — rewriting once to fix ${flagged === 1 ? "it" : "them"}…` };
+        const note = [before > 0 ? repairNote(draft) : "", reviewNote(review)].filter(Boolean).join("\n\n");
+        const redo = await draftAnswer(MODELS.sonnet, `${g.userContent}\n\n${note}${before > 0 ? "" : "\n\nWrite the whole answer again, fixing only these problems. Keep everything that passed. Use only the passages above."}`, g.textById, meter, t, expert, question).catch(() => null);
         const after = redo ? countProblems(redo) : before;
-        if (redo && after < before) draft = redo;
-        repair = { before, after: Math.min(before, after) };
+        // Keep the rewrite unless it made the machine-checked result worse; it is the one that answers the reviewer.
+        if (redo && after <= before) {
+          draft = redo;
+          reviewResolved = true;
+        }
+        if (before > 0) repair = { before, after: Math.min(before, after) };
       }
     }
     const answer = buildAnswer(question, plan, g.sources, draft, { professional: await professional, calculation });
+    // A reviewer finding the rewrite could not act on is shown to the reader as a plain-words check, not hidden.
+    if (review.length && !reviewResolved) answer.caveats = [...answer.caveats, ...review.slice(0, 3).map(unresolvedCaveat)];
+    if (review.length) answer.review = { issues: review.length, resolved: reviewResolved, notes: review.map((i) => `${i.where}: ${i.problem}`) };
     if (repair) answer.repair = repair;
     if (gapFill) answer.gapFill = gapFill;
     if (audit) {

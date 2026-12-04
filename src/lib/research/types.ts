@@ -100,6 +100,8 @@ export interface ResearchAnswer {
   mode?: "audit" | null;
   /** Set when the checker flagged problems and the answer was rewritten once: how many flagged points before and after. */
   repair?: { before: number; after: number } | null;
+  /** Set when the reviewer bot found problems of fit (stated facts, issues covered, example consistency, relevance). */
+  review?: { issues: number; resolved: boolean; notes: string[] } | null;
   model: string;
   generatedAt: string;
 }
