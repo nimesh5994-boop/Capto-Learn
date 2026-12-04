@@ -26,7 +26,7 @@ import { MODELS } from "./pricing";
 import { standardsSources } from "./standards";
 import { verifiedRateSources } from "./verifiedRates";
 import type { StandardsPage } from "./standardsRules";
-import { draftLimits, GAP_CEILING_MICROS, PROFESSIONAL_RESERVE_MICROS, repairMaxTokens } from "./costBudget";
+import { draftLimits, GAP_CEILING_MICROS, PROFESSIONAL_RESERVE_MICROS, repairMaxTokens, REPAIR_CEILING_MICROS } from "./costBudget";
 import type { AnswerPoint, AnswerStep, ProfessionalNote, ResearchAnswer, ResearchSource } from "./types";
 
 /*
@@ -602,7 +602,10 @@ export async function* runResearch(question: string, opts: { professional: boole
     // The professional-bodies note is skipped when the standard-setters' pages are already sources.
     const wantProfessional = (opts.professional || tier === "expert") && !standardsTried;
     const reserve = wantProfessional ? PROFESSIONAL_RESERVE_MICROS : 0;
-    let limits = draftLimits(MODELS.sonnet, meter.usage.micros, reserve);
+    // A longer question is planned by the stronger model, which can leave too little of the 5p for the answer; rather than
+    // refuse, fall back to the raised ceiling (the same one a repair rewrite may use).
+    const fit = (spent: number) => draftLimits(MODELS.sonnet, spent, reserve) ?? draftLimits(MODELS.sonnet, spent, reserve, REPAIR_CEILING_MICROS);
+    let limits = fit(meter.usage.micros);
     if (!limits) {
       yield { type: "error", message: "Ask Capto couldn't answer this within the per-question cost limit. Try a shorter, more specific question.", usage: meter.usage };
       return;
@@ -617,7 +620,7 @@ export async function* runResearch(question: string, opts: { professional: boole
       stages.push("Capto's own sources don't cover this — searching the standard-setters' and professional bodies' own pages…");
       standards = await standardsSources(plan.restated_question, meter).catch(() => [] as StandardsPage[]);
       if (standards.length) {
-        limits = draftLimits(MODELS.sonnet, meter.usage.micros, reserve);
+        limits = fit(meter.usage.micros);
         if (!limits) {
           for (const m of stages) yield { type: "stage", message: m };
           yield { type: "error", message: "Ask Capto couldn't answer this within the per-question cost limit. Try a shorter, more specific question.", usage: meter.usage };
