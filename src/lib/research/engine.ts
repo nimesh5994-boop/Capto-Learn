@@ -16,7 +16,7 @@ import { recallLearned } from "@/lib/search/knowledge";
 import { loadDocuments, rankDocuments } from "@/lib/kb/search";
 import { rankPassages, selectPassages, splitPassages, verifyQuote } from "./passages";
 import { unsupportedFigures } from "./figureCheck";
-import { planModelFor, readingBlock, toReading } from "./questionReading";
+import { hasOwnFacts, planModelFor, readingBlock, toReading } from "./questionReading";
 import { betterDraft, GAP_FILL_ENABLED, gapNote, shouldGapFill } from "./gapFill";
 import { CALC_INSTRUCTION, CALC_SOURCE_ID, NumbersSchema, runCalculator, type Calculation } from "./numbersBot";
 import { AUDIT_DATES_SOURCE_ID, AUDIT_DATES_TITLE, AUDIT_INSTRUCTION, AUDIT_TRACK, auditKeyDatesText, auditSearchQuestion, withAuditCaveat } from "./auditMode";
@@ -519,7 +519,7 @@ export async function* runResearch(question: string, opts: { professional: boole
         return;
       }
       // Something the bot has learned from an earlier verified answer — reused only if its sources haven't changed.
-      const learned = await recallLearned(question, local.u);
+      const learned = hasOwnFacts(question) ? null : await recallLearned(question, local.u);
       if (learned) {
         yield { type: "stage", message: "Level 1 · answered this before — official sources re-checked and unchanged…" };
         const answer: ResearchAnswer = {
@@ -548,7 +548,9 @@ export async function* runResearch(question: string, opts: { professional: boole
     }
 
     // 2. Topic briefs (platform-wide, pre-written overnight) and the firm's answer library — both nearly free to serve.
-    if (!opts.fresh && tier !== "expert" && !audit) {
+    // Not for a question carrying the user's own figures or dates (or needing a calculation): a stored answer is written for
+    // the general case and would ignore them, so those always get a fresh answer.
+    if (!opts.fresh && tier !== "expert" && !audit && !hasOwnFacts(question, plan.needs_calculation)) {
       yield { type: "stage", message: "Checking Capto's topic briefs and your firm's answer library…" };
       const brief = await findTopicBrief(question, plan.restated_question, meter).catch((err) => {
         console.error("[research] brief check failed", err);

@@ -60,3 +60,15 @@ export function readingBlock(r: QuestionReading | null): string {
     .filter(Boolean)
     .join("\n");
 }
+
+const MONTHS = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+const OWN_FACTS = new RegExp(String.raw`£\s?\d|\b\d{1,3}(?:,\d{3})+\b|\b\d{4,}\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:${MONTHS})\b|\b(?:${MONTHS})\s+\d{4}\b|\b\d+(?:\.\d+)?\s?%`, "i");
+
+/**
+ * True when the question carries the user's own facts (an amount, date or rate), or the planner found a calculation to
+ * do. A stored brief, library answer or learned answer is written for the general case and cannot answer these: they
+ * must get a fresh answer built around the facts given.
+ */
+export function hasOwnFacts(question: string, needsCalculation = false): boolean {
+  return needsCalculation || OWN_FACTS.test(question);
+}

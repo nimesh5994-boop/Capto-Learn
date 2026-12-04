@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planModelFor, readingBlock, toReading } from "./questionReading";
+import { hasOwnFacts, planModelFor, readingBlock, toReading } from "./questionReading";
 import { MODELS } from "./pricing";
 
 describe("planModelFor", () => {
@@ -34,5 +34,19 @@ describe("readingBlock", () => {
     expect(b).toContain("- Indian resident");
     expect(b).toContain("- Treaty position");
     expect(b).not.toContain("Assumptions");
+  });
+});
+
+describe("hasOwnFacts", () => {
+  it("is true for amounts, dates, rates or a calculation", () => {
+    expect(hasOwnFacts("made a £120,000 profit, year end 31 March 2026")).toBe(true);
+    expect(hasOwnFacts("loan of 18000 taken last year")).toBe(true);
+    expect(hasOwnFacts("loan on 1 October")).toBe(true);
+    expect(hasOwnFacts("dividend taxed at 8.75%")).toBe(true);
+    expect(hasOwnFacts("how does this work", true)).toBe(true);
+  });
+  it("is false for a general question", () => {
+    expect(hasOwnFacts("What is the corporation tax rate and when is it due?")).toBe(false);
+    expect(hasOwnFacts("How do I claim VAT on mileage?")).toBe(false);
   });
 });
