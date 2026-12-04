@@ -40,7 +40,7 @@ export const NumbersSchema = z.object({
   associated_companies: nn.describe("corporation_tax: number of associated companies, not counting this one."),
   period_months: nn.describe("corporation_tax: length of the accounting period in months."),
   ap_start: z.string().nullable().describe("s455: accounting period start, YYYY-MM-DD."),
-  ap_end: z.string().nullable().describe("s455: accounting period end, YYYY-MM-DD."),
+  ap_end: z.string().nullable().describe("s455 or corporation_tax: accounting period end (year end), YYYY-MM-DD; null if not given."),
   loans: z.array(z.object({ date: z.string().describe("YYYY-MM-DD"), amount: z.number() })).describe("s455: loans or advances made in the period and still outstanding at its end. Empty for other calculators."),
   repayments: z
     .array(z.object({ date: z.string().describe("YYYY-MM-DD"), amount: z.number(), kind: z.enum(["repayment", "release"]) }))
@@ -85,6 +85,25 @@ export function periodStart(given: string | null, end: string, loanDates: string
   return e.toISOString().slice(0, 10);
 }
 
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const longDate = (d: Date) => `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+
+/**
+ * When corporation tax is due for a company not paying by instalments: 9 months and 1 day after the period end.
+ * A period ending on the last day of a month is counted to the last day of the month 9 months on (so 30 November
+ * gives 1 September, 31 March gives 1 January). Null for an invalid date.
+ */
+export function ctDueDate(end: string): { due: string; counted: string } | null {
+  const e = new Date(`${end}T00:00:00Z`);
+  if (Number.isNaN(e.getTime())) return null;
+  const lastOfMonth = new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 0)).getUTCDate() === e.getUTCDate();
+  const m = e.getUTCMonth() + 9;
+  const day = lastOfMonth ? 0 : Math.min(e.getUTCDate(), new Date(Date.UTC(e.getUTCFullYear(), m + 1, 0)).getUTCDate());
+  const nine = lastOfMonth ? new Date(Date.UTC(e.getUTCFullYear(), m + 1, 0)) : new Date(Date.UTC(e.getUTCFullYear(), m, day));
+  const due = new Date(nine.getTime() + 86_400_000);
+  return { due: longDate(due), counted: longDate(nine) };
+}
+
 /** Runs the chosen calculator. Null when none applies, a figure is missing, or the calculator rejects the inputs. */
 export function runCalculator(s: NumbersSpec): Calculation | null {
   const ty = s.tax_year;
@@ -113,7 +132,13 @@ export function runCalculator(s: NumbersSpec): Calculation | null {
         const input = { taxYear: ty, profits: s.profits, associatedCompanies: s.associated_companies ?? 0, periodMonths: s.period_months ?? 12 };
         if (validateCorporationTax(input).length) return null;
         const facts = [`Taxable total profits ${gbp(input.profits)}`, `Associated companies ${input.associatedCompanies}`, `Accounting period ${input.periodMonths} months`];
-        return render("corporation tax", facts, corporationTax(input), s.illustrative);
+        const calc = render("corporation tax", facts, corporationTax(input), s.illustrative);
+        // Due date, when the year end was stated and the company is not large enough to pay by instalments.
+        const due = s.ap_end ? ctDueDate(s.ap_end) : null;
+        if (!due || input.profits > 1_500_000 / (input.associatedCompanies + 1)) return calc;
+        const apEnd = longDate(new Date(`${s.ap_end}T00:00:00Z`));
+        return { ...calc, text: `${calc.text}
+Due date: the tax is due 9 months and 1 day after the period end of ${apEnd}: 9 months after is ${due.counted}, so it is due on ${due.due}. (A large company, with profits over £1.5 million divided by one plus its associated companies, pays by quarterly instalments instead.)` };
       }
       case "s455": {
         if (!s.ap_end || !s.loans.length) return null;

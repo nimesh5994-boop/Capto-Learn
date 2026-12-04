@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { periodStart, runCalculator, type NumbersSpec } from "./numbersBot";
+import { ctDueDate, periodStart, runCalculator, type NumbersSpec } from "./numbersBot";
 import { unsupportedFigures } from "./figureCheck";
 
 const base: NumbersSpec = {
@@ -48,5 +48,14 @@ describe("runCalculator", () => {
     expect(periodStart(null, "2026-03-31", ["2025-10-01"])).toBe("2025-04-01");
     const c = runCalculator({ ...base, calculator: "s455", ap_start: "2025-11-01", ap_end: "2026-03-31", loans: [{ date: "2025-10-01", amount: 18_000 }] })!;
     expect(c.text).toContain("2025-04-01 to 2026-03-31");
+  });
+  it("works out the corporation tax due date from the year end", () => {
+    expect(ctDueDate("2026-03-31")).toEqual({ counted: "31 December 2026", due: "1 January 2027" });
+    expect(ctDueDate("2025-11-30")).toEqual({ counted: "31 August 2026", due: "1 September 2026" });
+    expect(ctDueDate("2025-06-15")).toEqual({ counted: "15 March 2026", due: "16 March 2026" });
+    expect(ctDueDate("nonsense")).toBeNull();
+    const c = runCalculator({ ...base, calculator: "corporation_tax", profits: 120_000, associated_companies: 0, period_months: 12, ap_end: "2026-03-31" })!;
+    expect(c.text).toContain("due on 1 January 2027");
+    expect(runCalculator({ ...base, calculator: "corporation_tax", profits: 2_000_000, associated_companies: 0, period_months: 12, ap_end: "2026-03-31" })!.text).not.toContain("due on");
   });
 });
