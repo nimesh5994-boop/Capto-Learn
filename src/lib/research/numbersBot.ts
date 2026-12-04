@@ -71,6 +71,20 @@ function render(title: string, facts: string[], res: CalcResult, illustrative: b
   return { title, text, tax: res.tax, taxYear: res.taxYear, illustrative };
 }
 
+/**
+ * The accounting period's start: as given when it is on or before the first loan, otherwise (a year end only was stated,
+ * or the model used the loan date) the day after the previous year end, assuming a 12-month period.
+ */
+export function periodStart(given: string | null, end: string, loanDates: string[]): string | null {
+  const first = [...loanDates].sort()[0];
+  if (given && (!first || given <= first) && given < end) return given;
+  const e = new Date(`${end}T00:00:00Z`);
+  if (Number.isNaN(e.getTime())) return null;
+  e.setUTCFullYear(e.getUTCFullYear() - 1);
+  e.setUTCDate(e.getUTCDate() + 1);
+  return e.toISOString().slice(0, 10);
+}
+
 /** Runs the chosen calculator. Null when none applies, a figure is missing, or the calculator rejects the inputs. */
 export function runCalculator(s: NumbersSpec): Calculation | null {
   const ty = s.tax_year;
@@ -102,10 +116,12 @@ export function runCalculator(s: NumbersSpec): Calculation | null {
         return render("corporation tax", facts, corporationTax(input), s.illustrative);
       }
       case "s455": {
-        if (!s.ap_start || !s.ap_end || !s.loans.length) return null;
-        const input = { taxYear: ty, apStart: s.ap_start, apEnd: s.ap_end, loans: s.loans, repayments: s.repayments };
+        if (!s.ap_end || !s.loans.length) return null;
+        const apStart = periodStart(s.ap_start, s.ap_end, s.loans.map((l) => l.date));
+        if (!apStart) return null;
+        const input = { taxYear: ty, apStart, apEnd: s.ap_end, loans: s.loans, repayments: s.repayments };
         if (validateS455(input).length) return null;
-        const facts = [`Accounting period ${s.ap_start} to ${s.ap_end}`, ...s.loans.map((l) => `Loan of ${gbp(l.amount)} made ${l.date}, outstanding at the period end`), ...s.repayments.map((r) => `${r.kind === "release" ? "Release" : "Repayment"} of ${gbp(r.amount)} on ${r.date}`)];
+        const facts = [`Accounting period ${apStart} to ${s.ap_end}`, ...s.loans.map((l) => `Loan of ${gbp(l.amount)} made ${l.date}, outstanding at the period end`), ...s.repayments.map((r) => `${r.kind === "release" ? "Release" : "Repayment"} of ${gbp(r.amount)} on ${r.date}`)];
         return render("s455 tax on a loan to a participator", facts, s455Charge(input), s.illustrative);
       }
       default:

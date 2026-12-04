@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runCalculator, type NumbersSpec } from "./numbersBot";
+import { periodStart, runCalculator, type NumbersSpec } from "./numbersBot";
 import { unsupportedFigures } from "./figureCheck";
 
 const base: NumbersSpec = {
@@ -41,5 +41,12 @@ describe("runCalculator", () => {
     expect(c).not.toBeNull();
     expect(c.text).toContain("£18,000");
     expect(c.text).toMatch(/33\.75%/);
+  });
+  it("derives the period start from the year end when the model used the loan date", () => {
+    expect(periodStart("2025-10-01", "2026-03-31", ["2025-10-01"])).toBe("2025-10-01");
+    expect(periodStart("2025-11-01", "2026-03-31", ["2025-10-01"])).toBe("2025-04-01");
+    expect(periodStart(null, "2026-03-31", ["2025-10-01"])).toBe("2025-04-01");
+    const c = runCalculator({ ...base, calculator: "s455", ap_start: "2025-11-01", ap_end: "2026-03-31", loans: [{ date: "2025-10-01", amount: 18_000 }] })!;
+    expect(c.text).toContain("2025-04-01 to 2026-03-31");
   });
 });

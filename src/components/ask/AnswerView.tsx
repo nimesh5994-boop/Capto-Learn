@@ -108,7 +108,7 @@ export function AnswerView({ question, answer }: { question: string; answer: Res
       )}
 
       {answer.reading && (
-        <details className="card card-pad small" open={answer.reading.ambiguity !== "low"}>
+        <details className="card card-pad small">
           <summary style={{ cursor: "pointer", fontWeight: 600 }}>How Ask Capto read your question{answer.reading.ambiguity !== "low" ? " — worth a check" : ""}</summary>
           <div className="stack" style={{ gap: 6, marginTop: 8 }}>
             <div>
@@ -190,6 +190,12 @@ export function AnswerView({ question, answer }: { question: string; answer: Res
           <Sparkles size={13} /> The short answer
         </div>
         <div className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(answer.shortAnswer) }} />
+        {answer.reading && answer.reading.assumptions.length > 0 && (
+          <div className="small faint" style={{ marginTop: 8 }}>
+            <strong>Assumed:</strong> {answer.reading.assumptions.slice(0, 2).join("; ")}
+            {answer.reading.assumptions.length > 2 ? ` (+${answer.reading.assumptions.length - 2} more under “How Ask Capto read your question”)` : ""}. Wrong? <Link href={`/ask?q=${encodeURIComponent(question)}`}>Edit the question</Link>.
+          </div>
+        )}
       </section>
 
       {steps.length > 0 && (
@@ -247,7 +253,7 @@ export function AnswerView({ question, answer }: { question: string; answer: Res
               <div className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(p.text) }} />
               {p.untracedFigures?.length ? (
                 <div className="small" style={{ color: "var(--warn, #9a6700)" }}>
-                  <AlertTriangle size={11} /> Not found in the sources or your question: {p.untracedFigures.join(", ")}. Check before relying on it.
+                  <AlertTriangle size={11} /> Not found word-for-word in the sources or your question: {p.untracedFigures.join(", ")}. If it is a date or sum worked out from them, that is fine; otherwise check it.
                 </div>
               ) : null}
               <Evidence citations={p.citations} byId={byId} />

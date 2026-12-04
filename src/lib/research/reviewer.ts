@@ -8,7 +8,7 @@
 import { z } from "zod";
 import type { QuestionReading } from "./types";
 
-export const ISSUE_KINDS = ["contradicts_stated_fact", "wrong_scenario", "misses_issue", "example_mismatch"] as const;
+export const ISSUE_KINDS = ["contradicts_stated_fact", "wrong_scenario", "misses_issue", "example_mismatch", "hard_to_follow"] as const;
 export type IssueKind = (typeof ISSUE_KINDS)[number];
 
 export const ReviewSchema = z.object({
@@ -16,7 +16,7 @@ export const ReviewSchema = z.object({
     .array(
       z.object({
         kind: z.enum(ISSUE_KINDS).describe(
-          "contradicts_stated_fact = answers for a status/figure/date different from one the user stated. wrong_scenario = answers a different question from the one asked. misses_issue = one of the issues to cover has no point addressing it and is not listed as not covered and the short answer does not acknowledge it. example_mismatch = the worked example uses figures or a scenario that differ from the question or the supplied calculation, or its result does not match the short answer."
+          "contradicts_stated_fact = answers for a status/figure/date different from one the user stated. wrong_scenario = answers a different question from the one asked. misses_issue = one of the issues to cover has no point addressing it and is not listed as not covered and the short answer does not acknowledge it. example_mismatch = the worked example uses figures or a scenario that differ from the question or the supplied calculation, or its result does not match the short answer. hard_to_follow = a trainee could not act on it: short answer lacks the key figure/date or is long, a term is unexplained, or a point is a dense block."
         ),
         where: z.string().describe('Which part: "short answer", "example", or a point heading.'),
         problem: z.string().describe("One sentence: what is wrong, specifically."),
@@ -34,7 +34,8 @@ Report a problem only if it is one of these:
 2. wrong_scenario: the answer is about a different question from the one asked.
 3. misses_issue: one of the issues to cover has no point addressing it, is not listed as not covered, and the short answer does not acknowledge it.
 4. example_mismatch: the worked example, or the short answer, uses figures or a result that differ from the supplied Capto calculation or from the question's own figures, or the example's result does not match the short answer.
-Do not comment on style, wording, length or relevance. If none applies, return no issues.`;
+5. hard_to_follow: a trainee could not act on it: the short answer lacks the key figure, date or yes/no, or is longer than two short sentences; a technical term or section number is used without a few words explaining it; or a point is a dense block that mixes several ideas.
+Do not comment on wording style beyond that, or on relevance. If none applies, return no issues.`;
 
 /** The draft as plain text for the reviewer: short answer, example, and each point's heading and text. */
 export function renderDraftForReview(d: {
