@@ -34,7 +34,7 @@ function Evidence({ citations, byId }: { citations: Citation[]; byId: Map<string
             <cite>
               {c.verified ? "✓ Found word-for-word in " : "⚠ Not found verbatim in "}
               {s ? (
-                <a href={s.url} target={s.kind === "lesson" ? undefined : "_blank"} rel="noopener noreferrer">
+                <a href={s.url} target={s.kind === "lesson" || s.kind === "calculation" ? undefined : "_blank"} rel="noopener noreferrer">
                   [{s.id}] {s.title}
                 </a>
               ) : (
@@ -214,7 +214,14 @@ export function AnswerView({ question, answer }: { question: string; answer: Res
             <Lightbulb size={13} /> Worked example · {answer.example.title}
           </div>
           <div className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(answer.example.body) }} />
-          <div className="small faint">An illustration applying the points below — the figures are examples, not from the sources.</div>
+          {answer.example.calculated ? (
+            <div className="small faint">
+              Calculated by Capto&apos;s tax calculators from the verified HMRC rates (see source C1), using the figures in your question. Every figure here is traced to the calculation.
+              {answer.example.untracedFigures?.length ? <strong style={{ color: "var(--warn, #9a6700)" }}> Not traced: {answer.example.untracedFigures.join(", ")} — check before relying on it.</strong> : null}
+            </div>
+          ) : (
+            <div className="small faint">An illustration applying the points below — the figures are examples, not from the sources.</div>
+          )}
         </section>
       )}
 
@@ -311,7 +318,7 @@ export function AnswerView({ question, answer }: { question: string; answer: Res
             <li key={s.id} className={styles.srcItem}>
               <span className={styles.srcId}>{s.id}</span>
               <span>
-                {s.kind === "lesson" ? (
+                {s.kind === "lesson" || s.kind === "calculation" ? (
                   <Link href={s.url}>
                     <GraduationCap size={12} /> {s.title}
                   </Link>

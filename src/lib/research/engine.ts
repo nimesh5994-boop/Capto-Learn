@@ -18,6 +18,7 @@ import { rankPassages, selectPassages, splitPassages, verifyQuote } from "./pass
 import { unsupportedFigures } from "./figureCheck";
 import { planModelFor, readingBlock, toReading } from "./questionReading";
 import { betterDraft, GAP_FILL_ENABLED, gapNote, shouldGapFill } from "./gapFill";
+import { CALC_INSTRUCTION, CALC_SOURCE_ID, NumbersSchema, runCalculator, type Calculation } from "./numbersBot";
 import { AUDIT_DATES_SOURCE_ID, AUDIT_DATES_TITLE, AUDIT_INSTRUCTION, AUDIT_TRACK, auditKeyDatesText, auditSearchQuestion, withAuditCaveat } from "./auditMode";
 import { MODELS } from "./pricing";
 import { standardsSources } from "./standards";
@@ -74,6 +75,7 @@ const PlanSchema = z.object({
     .describe(
       "simple = everyday practice questions answered by applying published rules to the stated facts: rates, thresholds, deadlines, forms, whether a cost is allowable or VAT-recoverable (including straightforward apportionment), how to treat or code a transaction. complex = needs professional judgement or several interacting regimes: employment status/IR35, whether activity qualifies as R&D, anti-avoidance or TAAR, groups and reorganisations, residence/domicile, partial exemption methods, tax planning, insolvency, or unusual facts the guidance doesn't directly address. Most questions are simple."
     ),
+  needs_calculation: z.boolean().describe("True if a good answer needs a tax figure worked out from figures the user gave (or a worked example with numbers): income tax or dividend tax on stated income, capital gains tax, corporation tax on profits, s455 on a director's loan. False for pure 'how do I', deadline, rule or definition questions."),
   intent: z.string().describe("One sentence: what the user actually wants to know or do, in plain words, after correcting spelling and filling obvious gaps."),
   stated_facts: z.array(z.string()).describe("Facts the user stated, each as a short phrase (status, residence, who, amounts, dates, entity type). These are treated as TRUE for the whole answer. Empty if none."),
   assumptions: z.array(z.string()).describe("Reasonable assumptions you made where the question is silent or unclear, each saying which way you assumed and why. NEVER assume the opposite of a stated fact. Empty if none were needed."),
@@ -234,6 +236,26 @@ async function professionalNote(question: string, meter: Meter): Promise<Profess
 export type Drafted = { out: z.infer<typeof AnswerSchema>; points: AnswerPoint[]; steps: AnswerStep[]; unverifiedShare: number; model: string } | null;
 export type Plan = z.infer<typeof PlanSchema>;
 
+/** The numbers bot: picks the calculator and copies the user's figures into it; the sums are done by code. */
+export async function planNumbers(question: string, plan: Plan, meter: Meter): Promise<Calculation | null> {
+  const res = await anthropic().beta.messages.parse({
+    model: MODELS.haiku,
+    max_tokens: 1500,
+    output_config: { format: betaZodOutputFormat(NumbersSchema) },
+    system:
+      "You prepare inputs for Capto's tax calculators. Choose the one calculator that fits the question, or none. Copy ONLY figures and dates the user stated, as numbers in pounds; never invent or estimate a figure, and never use a different status than the one stated (a non-UK resident is not a case for income_tax, which is for UK residents: choose none). If the question gives no figures but a worked example with simple round figures would help, set illustrative to true and use round figures. If a figure the calculator needs is missing and an example would not help, choose none. The tax year is the one the question concerns, else the current one.",
+    messages: [{ role: "user", content: `Today is ${new Date().toISOString().slice(0, 10)}.
+
+Question: ${question}
+
+Read as: ${plan.intent}
+Facts stated: ${plan.stated_facts.join("; ") || "none"}` }],
+  });
+  meter.add(MODELS.haiku, res);
+  const spec = res.stop_reason === "refusal" ? null : res.parsed_output;
+  return spec ? runCalculator(spec) : null;
+}
+
 const GapSearchSchema = z.object({ searches: z.array(z.object({ query: z.string().describe("3–8 keyword search terms, as HMRC would word them."), filter: z.enum(["manuals", "guidance"]) })).describe("2–3 searches that would find official guidance covering the uncovered issues.") });
 
 /** Turns the issues an answer left uncovered into a few targeted GOV.UK searches (cheap model). */
@@ -365,7 +387,7 @@ async function lessonSources(queryText: string, max = 2, onlyTrack?: string): Pr
 }
 
 /** Step 2: sources for a planned question — official knowledge base first, live GOV.UK as a fallback, plus our best-matching lessons. */
-export async function gatherSources(question: string, plan: Plan, onStage: (m: string) => void = () => {}, sourceChars = 32_000, standards: StandardsPage[] = [], audit = false, extraSearches: Plan["searches"] = []): Promise<Gathered | "no_pages" | "no_passages"> {
+export async function gatherSources(question: string, plan: Plan, onStage: (m: string) => void = () => {}, sourceChars = 32_000, standards: StandardsPage[] = [], audit = false, extraSearches: Plan["searches"] = [], calculation: Calculation | null = null): Promise<Gathered | "no_pages" | "no_passages"> {
   const today = new Date().toISOString().slice(0, 10);
   const searches = plan.searches.slice(0, 6);
   onStage("Searching Capto's stored copy of HMRC and Companies House guidance…");
@@ -400,9 +422,11 @@ export async function gatherSources(question: string, plan: Plan, onStage: (m: s
     ...standards.map((p, i) => ({ id: `P${i + 1}`, kind: "professional" as const, url: p.url, title: p.title, publisher: "Standard-setter or professional body · extracts from a live search", updatedAt: null })),
     ...lessons.map((l, i) => ({ id: `L${i + 1}`, kind: "lesson" as const, url: `/learn/${l.id}`, title: l.title, publisher: l.reviewed ? "Capto Learn lesson · reviewed" : "Capto Learn lesson · AI draft, not yet reviewed", updatedAt: null })),
     // A lesson-kind source, so reuse checks never try to re-fetch it as an official page.
+    ...(calculation ? [{ id: CALC_SOURCE_ID, kind: "calculation" as const, url: "/calculators", title: `Capto calculation: ${calculation.title}`, publisher: "Capto calculator · every rate read from the verified HMRC dataset", updatedAt: null }] : []),
     ...(audit ? [{ id: AUDIT_DATES_SOURCE_ID, kind: "lesson" as const, url: "/audit", title: AUDIT_DATES_TITLE, publisher: "Capto dataset · each date checked against the FRC or gov.uk page it names", updatedAt: null }] : []),
   ];
   const textById = new Map<string, string>([
+    ...(calculation ? [[CALC_SOURCE_ID, calculation.text] as [string, string]] : []),
     ...(audit ? [[AUDIT_DATES_SOURCE_ID, auditKeyDatesText()] as [string, string]] : []),
     ...pages.map((p, i) => [`S${i + 1}`, p.text] as [string, string]),
     ...verified.map((v, i) => [`V${i + 1}`, v.text] as [string, string]),
@@ -411,36 +435,41 @@ export async function gatherSources(question: string, plan: Plan, onStage: (m: s
   ]);
   const passages = selectPassages(rankPassages([...textById].map(([sourceId, text]) => ({ sourceId, text })), queryText), sourceChars);
   if (!passages.length) return "no_passages";
+  // The calculation is always sent whole: it is short and the worked example must use it.
+  const sent = calculation ? [...passages, { sourceId: CALC_SOURCE_ID, text: calculation.text, score: 0 }] : passages;
   const sourceBlock = sources
-    .filter((s) => passages.some((p) => p.sourceId === s.id))
+    .filter((s) => sent.some((p) => p.sourceId === s.id))
     .map((s) => {
-      const body = passages
+      const body = sent
         .filter((p) => p.sourceId === s.id)
         .map((p) => p.text)
         .join("\n\n[…]\n\n");
       return `<source id="${s.id}" title="${s.title.replace(/"/g, "'")}" publisher="${s.publisher}" updated="${s.updatedAt?.slice(0, 10) ?? "unknown"}">\n${body}\n</source>`;
     })
     .join("\n\n");
-  const userContent = `Today is ${today}.${plan.tax_year ? ` The question appears to concern tax year ${plan.tax_year}.` : ""}\n\n<sources>\n${sourceBlock}\n</sources>\n\n${readingBlock(toReading(plan))}${toReading(plan) ? "\n\n" : ""}${audit ?`${AUDIT_INSTRUCTION}\n\n` : ""}Question: ${question}`;
+  const userContent = `Today is ${today}.${plan.tax_year ? ` The question appears to concern tax year ${plan.tax_year}.` : ""}\n\n<sources>\n${sourceBlock}\n</sources>\n\n${readingBlock(toReading(plan))}${toReading(plan) ? "\n\n" : ""}${calculation ? `${CALC_INSTRUCTION}\n\n` : ""}${audit ? `${AUDIT_INSTRUCTION}\n\n` : ""}Question: ${question}`;
   return { sources, textById, userContent };
 }
 
 /** Step 3 (final): turns a verified draft into the stored answer. Confidence can only be lowered by verification. */
-export function buildAnswer(question: string, plan: Plan, sources: ResearchSource[], draft: NonNullable<Drafted>, extra: { professional?: ProfessionalNote | null; escalated?: boolean } = {}): ResearchAnswer {
+export function buildAnswer(question: string, plan: Plan, sources: ResearchSource[], draft: NonNullable<Drafted>, extra: { professional?: ProfessionalNote | null; escalated?: boolean; calculation?: Calculation | null } = {}): ResearchAnswer {
   const { out, points, steps, unverifiedShare } = draft;
+  // A worked example built on a Capto calculation is checked: every figure in it must come from the calculation or the question.
+  const exampleBad = extra.calculation && out.example ? unsupportedFigures(out.example.body, [question, extra.calculation.text]) : [];
+  const example = out.example ? { ...out.example, ...(extra.calculation ? { calculated: true, ...(exampleBad.length ? { untracedFigures: exampleBad } : {}) } : {}) } : null;
   const cited = new Set([...points, ...steps].flatMap((p) => p.citations.map((c) => c.sourceId)));
-  const hasUntraced = [...points, ...steps].some((p) => p.untracedFigures?.length);
+  const hasUntraced = exampleBad.length > 0 || [...points, ...steps].some((p) => p.untracedFigures?.length);
   const confidence = unverifiedShare > 0.34 ? "low" : (unverifiedShare > 0 || hasUntraced) && out.confidence === "high" ? "medium" : out.confidence;
   return {
     shortAnswer: out.short_answer,
     steps,
-    example: out.example ?? null,
+    example,
     points,
     caveats: out.caveats,
     followUps: out.follow_ups,
     confidence,
     taxYear: out.tax_year || plan.tax_year || null,
-    sources: sources.filter((s) => cited.has(s.id)),
+    sources: sources.filter((s) => cited.has(s.id) || (!!extra.calculation && s.id === CALC_SOURCE_ID)),
     relatedLessons: relatedLessons(`${question} ${plan.restated_question}`),
     reading: toReading(plan),
     notCovered: (out.not_covered ?? []).map((x) => x.trim()).filter(Boolean),
@@ -541,6 +570,17 @@ export async function* runResearch(question: string, opts: { professional: boole
       });
     }
 
+    // Numbers bot: when the question turns on a tax figure, Capto's calculators (not the model) work it out from the
+    // verified HMRC rates, and the worked example must use that result.
+    let calculation: Calculation | null = null;
+    if (plan.needs_calculation && !audit) {
+      yield { type: "stage", message: "Working out the figures with Capto's tax calculators…" };
+      calculation = await planNumbers(question, plan, meter).catch((err) => {
+        console.error("[research] numbers bot failed", err);
+        return null;
+      });
+    }
+
     // Cost ceiling: work out, before spending, how much source text and answer length fit under 5p in total.
     // The professional-bodies note is skipped when the standard-setters' pages are already sources.
     const wantProfessional = (opts.professional || tier === "expert") && !standardsTried;
@@ -553,7 +593,7 @@ export async function* runResearch(question: string, opts: { professional: boole
     const professional = wantProfessional ? professionalNote(plan.restated_question, meter).catch(() => null) : Promise.resolve(null);
 
     const stages: string[] = [];
-    let gathered = await gatherSources(question, plan, (m) => stages.push(m), limits.sourceChars, standards, audit);
+    let gathered = await gatherSources(question, plan, (m) => stages.push(m), limits.sourceChars, standards, audit, [], calculation);
     // Capto's own sources found nothing: before giving up, try the standard-setters' and professional bodies' pages once.
     if ((gathered === "no_pages" || gathered === "no_passages") && !standardsTried) {
       standardsTried = true;
@@ -566,7 +606,7 @@ export async function* runResearch(question: string, opts: { professional: boole
           yield { type: "error", message: "Ask Capto couldn't answer this within the per-question cost limit. Try a shorter, more specific question.", usage: meter.usage };
           return;
         }
-        gathered = await gatherSources(question, plan, (m) => stages.push(m), limits.sourceChars, standards, audit);
+        gathered = await gatherSources(question, plan, (m) => stages.push(m), limits.sourceChars, standards, audit, [], calculation);
       }
     }
     for (const m of stages) yield { type: "stage", message: m };
@@ -635,7 +675,7 @@ export async function* runResearch(question: string, opts: { professional: boole
         repair = { before, after: Math.min(before, after) };
       }
     }
-    const answer = buildAnswer(question, plan, g.sources, draft, { professional: await professional });
+    const answer = buildAnswer(question, plan, g.sources, draft, { professional: await professional, calculation });
     if (repair) answer.repair = repair;
     if (gapFill) answer.gapFill = gapFill;
     if (audit) {

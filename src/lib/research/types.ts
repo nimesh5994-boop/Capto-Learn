@@ -1,6 +1,7 @@
 /* Shapes stored in research_queries.answer and rendered by the Ask Capto page. Pure types. */
 
-export type SourceKind = "official" | "lesson" | "professional";
+/** "calculation" = a result computed by Capto's tax calculators from the verified HMRC rates dataset. */
+export type SourceKind = "official" | "lesson" | "professional" | "calculation";
 
 export interface ResearchSource {
   /** "S1", "S2"… — the label the model cites. */
@@ -69,7 +70,7 @@ export interface ResearchAnswer {
   /** Numbered practical steps, for "how do I…" questions. */
   steps?: AnswerStep[];
   /** A worked illustration (e.g. a journal as Dr/Cr). Not quote-checked: it applies the cited points. */
-  example?: { title: string; body: string } | null;
+  example?: { title: string; body: string; /** Built on a Capto calculation (code + verified rates). */ calculated?: boolean; /** Figures in a calculated example that trace to neither the calculation nor the question. */ untracedFigures?: string[] } | null;
   points: AnswerPoint[];
   caveats: string[];
   followUps: string[];
