@@ -42,7 +42,7 @@ export function rankSentences(text: string, query: string, cue?: RegExp, asked =
       const score = hit / Math.sqrt(q.size) + (cue?.test(s) ? 0.6 : 0) + (/[£%\d]/.test(s) ? 0.2 : 0) - (SPECIAL.test(s) && !SPECIAL.test(asked) ? 1.2 : 0) - i * 0.002;
       return { s, score: hit >= 2 ? score : 0 };
     })
-    .filter((x) => x.score > 0)
+    .filter((x) => x.score > 0 && /[.!?)'’”"]$/.test(x.s.trim()))
     .sort((a, b) => b.score - a.score);
 }
 
@@ -64,7 +64,8 @@ export function friendlyBody(text: string): string {
     .split("\n")
     .slice(1)
     .map((l) => {
-      if (/^Result: /.test(l)) return `**${l}**`;
+      if (/^Result: /.test(l)) return `
+**${l}**`;
       if (/^[A-Z][^-].*:$/.test(l)) return `\n**${l.replace(/:$/, "")}**`;
       return l;
     })

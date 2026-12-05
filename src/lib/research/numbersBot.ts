@@ -138,7 +138,7 @@ export function runCalculator(s: NumbersSpec): Calculation | null {
         if (!due || input.profits > 1_500_000 / (input.associatedCompanies + 1)) return calc;
         const apEnd = longDate(new Date(`${s.ap_end}T00:00:00Z`));
         return { ...calc, text: `${calc.text}
-Due date: the tax is due 9 months and 1 day after the period end of ${apEnd}: 9 months after is ${due.counted}, so it is due on ${due.due}. (A large company, with profits over £1.5 million divided by one plus its associated companies, pays by quarterly instalments instead.)` };
+- Due date: the tax is due 9 months and 1 day after the period end of ${apEnd}: 9 months after is ${due.counted}, so it is due on ${due.due}. (A large company, with profits over £1.5 million divided by one plus its associated companies, pays by quarterly instalments instead.)` };
       }
       case "s455": {
         if (!s.ap_end || !s.loans.length) return null;
