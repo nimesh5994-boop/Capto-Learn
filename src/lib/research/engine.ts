@@ -16,6 +16,7 @@ import { recallLearned } from "@/lib/search/knowledge";
 import { loadDocuments, rankDocuments } from "@/lib/kb/search";
 import { rankPassages, selectPassages, splitPassages, verifyQuote } from "./passages";
 import { unsupportedFigures } from "./figureCheck";
+import { playbookAnswer } from "@/lib/answerbot";
 import { hasOwnFacts, planModelFor, readingBlock, toReading } from "./questionReading";
 import { betterDraft, GAP_FILL_ENABLED, gapNote, shouldGapFill } from "./gapFill";
 import { CALC_INSTRUCTION, CALC_SOURCE_ID, NumbersSchema, runCalculator, type Calculation } from "./numbersBot";
@@ -529,6 +530,17 @@ export async function* runResearch(question: string, opts: { professional: boole
           relatedLessons: learned.answer.relatedLessons,
         };
         yield { type: "done", answer, usage: meter.usage, route: "instant", restated: local.u.text };
+        return;
+      }
+      // Level 1 also covers questions a calculator can answer: a rule-based bot reads the figures out of the question, runs
+      // Capto's calculators over the verified HMRC rates and builds the answer from stored guidance. No AI, no cost.
+      const built = await playbookAnswer(question).catch((err) => {
+        console.error("[research] playbook failed", err);
+        return null;
+      });
+      if (built) {
+        yield { type: "stage", message: "Level 1 · worked out with Capto's calculators and stored guidance — no AI used…" };
+        yield { type: "done", answer: built.answer, usage: meter.usage, route: "instant", restated: question };
         return;
       }
       yield { type: "stage", message: "Needs a fuller answer — moving up to Level 2…" };

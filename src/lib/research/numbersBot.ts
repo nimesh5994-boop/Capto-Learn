@@ -57,7 +57,7 @@ export interface Calculation {
   illustrative: boolean;
 }
 
-function render(title: string, facts: string[], res: CalcResult, illustrative: boolean): Calculation {
+export function render(title: string, facts: string[], res: CalcResult, illustrative: boolean): Calculation {
   const lines = res.working.map((w) => (w.kind === "note" ? `- ${w.label}` : `- ${w.label}: ${gbp(w.amount)}`));
   const text = [
     `Capto calculation — ${title} (${res.taxYear}). Every rate, band and allowance is read from Capto's verified HMRC dataset.`,
