@@ -84,11 +84,11 @@ function pickAmount(q: Q, label: RegExp, used: Set<Amount>): Amount | null {
 const s455: Playbook = {
   id: "s455",
   title: "Tax on a director's loan (s455)",
-  score: (q) => (has(q, /s\.?\s?455|loans? to (a )?participators?|director'?s? loan|\bdla\b|overdrawn (director|loan)|loan (from|to) (the |our |his |her )?(company|director)|borrow(ed)? from (the |his |her |our )?company/) && q.facts.amounts.length ? 0.9 : 0),
+  score: (q) => (q.facts.amounts.length && (has(q, /s\.?\s?455/) || has(q, /loans? to (a )?participators?|director'?s? loan|\bdla\b|overdrawn (director|loan)|loan (from|to) (the |our |his |her )?(company|director)|borrow(ed)? from (the |his |her |our )?company/) || (has(q, /\bdirector\b|\bshareholder\b|\bparticipator\b/) && has(q, /\b(owes?|owing|owed|borrow\w*|loan\w*|overdrawn|withdr\w+|drew|drawn|took|taken|lent|advance\w*)\b/))) ? 0.9 : 0),
   build(q) {
     const f = q.facts;
     const used = new Set<Amount>();
-    const amount = pickAmount(q, /loan|overdrawn|borrow\w*|withdr\w+|took|taken|advance|drew|drawn|balance/i, used);
+    const amount = pickAmount(q, /loan|overdrawn|borrow\w*|withdr\w+|took|taken|advance|drew|drawn|balance|owes?|owing|owed/i, used) ?? (f.amounts.length === 1 ? f.amounts[0] : null);
     const yearEnd = f.yearEnd;
     if (!amount || !yearEnd) return null;
     const assumptions: string[] = ["The company is a close company and the director is a participator"];
@@ -366,7 +366,8 @@ const ratesLookup: Playbook = {
   id: "rates",
   title: "A rate, threshold or allowance",
   score(q) {
-    if (!asksForFigure(q.raw) || NOT_A_FIGURE.test(q.lower)) return 0;
+    // A question with the user's own figures wants those worked through, not a rate from the table.
+    if (q.facts.amounts.length || !asksForFigure(q.raw) || NOT_A_FIGURE.test(q.lower)) return 0;
     const years = [q.facts.taxYear, currentTaxYear(q.now)].filter((y): y is string => !!y);
     for (const y of years) {
       const data = ratesFor(y);

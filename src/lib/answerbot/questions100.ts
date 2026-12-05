@@ -19,6 +19,7 @@ export const QUESTIONS_100: ExamQuestion[] = [
   { q: "How much s455 tax on an overdrawn director's loan account of £12,500, year end 30 September 2025", expect: "s455" },
   { q: "Director's loan of £3,000 is overdrawn at year end 31 March 2026, is there any s455 tax?", expect: "s455" },
   { q: "What is the s455 rate?", expect: "rates" },
+  { q: "Our director owes the company £30,000 and we have a year end of 31 July 2026. He borrowed it on 12 January 2026. What is the s455 tax and by when must it be paid?", expect: "s455", has: ["£10,125", "1 May 2027"] },
   // corporation tax (12)
   { q: "Our client company made a £120,000 profit for the year ended 31 March 2026. How much corporation tax do we pay?", expect: "corporation_tax", has: ["£28,050", "1 January 2027"] },
   { q: "How much corporation tax on £40,000 profit?", expect: "corporation_tax", has: ["£7,600"] },
