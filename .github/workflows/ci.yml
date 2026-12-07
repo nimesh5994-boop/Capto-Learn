@@ -1,5 +1,8 @@
 name: Checks
 
+# Node comes from .nvmrc so CI always matches the version the lockfile was made with. A mismatch
+# (Node 22 = npm 10) made `npm ci` reject the lockfile and failed every run in seconds. Change .nvmrc, not this file.
+
 # Runs on every push and pull request, and every night, so a regression in the content, the question bot
 # or the app can't slip through unnoticed. The bot exam includes the "basics from every angle" set, which
 # must stay at 100%.
@@ -18,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: Typecheck
